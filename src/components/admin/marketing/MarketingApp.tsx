@@ -57,6 +57,61 @@ import {
   deleteSocialAccount,
   getSocialAccounts,
 } from "@/lib/marketing/actions";
+import { createClient as createSupabaseBrowser } from "@/lib/supabase/client";
+
+/**
+ * Téléverse une image choisie par l'admin : conversion en JPEG (compatible
+ * Instagram) + redimensionnement (max 1440 px), puis upload dans le bucket
+ * public `marketing-images`. Renvoie l'URL publique.
+ */
+async function uploadOwnImage(file: File): Promise<string> {
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(new Error("Lecture du fichier impossible."));
+    reader.readAsDataURL(file);
+  });
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const i = new Image();
+    i.onload = () => resolve(i);
+    i.onerror = () => reject(new Error("Image illisible (format non supporté ?)."));
+    i.src = dataUrl;
+  });
+
+  const MAX = 1440;
+  let w = img.naturalWidth || img.width;
+  let h = img.naturalHeight || img.height;
+  if (w > MAX || h > MAX) {
+    const r = Math.min(MAX / w, MAX / h);
+    w = Math.round(w * r);
+    h = Math.round(h * r);
+  }
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas indisponible.");
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, w, h);
+  ctx.drawImage(img, 0, 0, w, h);
+
+  const blob = await new Promise<Blob>((resolve, reject) =>
+    canvas.toBlob(
+      (b) => (b ? resolve(b) : reject(new Error("Conversion JPEG impossible."))),
+      "image/jpeg",
+      0.9
+    )
+  );
+
+  const supabase = createSupabaseBrowser();
+  const path = `uploads/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+  const { error } = await supabase.storage
+    .from("marketing-images")
+    .upload(path, blob, { contentType: "image/jpeg", upsert: true });
+  if (error) throw new Error(`Upload impossible : ${error.message}`);
+  const { data } = supabase.storage.from("marketing-images").getPublicUrl(path);
+  return data.publicUrl;
+}
 
 type Tab =
   | "dashboard"
@@ -521,20 +576,59 @@ function Studio({
             />
           </Field>
           <div className="flex flex-wrap items-center gap-3">
+            <label
+              className={`inline-flex cursor-pointer items-center gap-2 rounded-full bg-plum-900 px-5 py-2.5 text-sm font-semibold text-white hover:-translate-y-0.5 ${
+                busy !== null ? "pointer-events-none opacity-40" : ""
+              }`}
+            >
+              {busy === "image" ? (
+                <Loader2 size={15} className="animate-spin" />
+              ) : (
+                <ImageIcon size={15} />
+              )}
+              Téléverser mon image
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = "";
+                  if (!f) return;
+                  setError("");
+                  setBusy("image");
+                  try {
+                    setImageUrl(await uploadOwnImage(f));
+                  } catch (err) {
+                    setError(String(err instanceof Error ? err.message : err));
+                  } finally {
+                    setBusy(null);
+                  }
+                }}
+              />
+            </label>
             <button
               onClick={doImage}
               disabled={!imageConfigured || !imagePrompt || busy !== null}
               className="inline-flex items-center gap-2 rounded-full border border-plum/15 px-5 py-2.5 text-sm font-semibold text-plum-700 hover:border-pink hover:text-pink disabled:opacity-40"
             >
-              {busy === "image" ? <Loader2 size={15} className="animate-spin" /> : <ImageIcon size={15} />}
-              Générer le visuel
+              {busy === "image" ? <Loader2 size={15} className="animate-spin" /> : <Wand2 size={15} />}
+              Générer par IA
             </button>
             {!imageConfigured && (
               <span className="text-xs text-plum-700/60">
-                Clé image non configurée
+                Génération IA non configurée — téléverse ton image.
               </span>
             )}
           </div>
+          {imageUrl && (
+            <button
+              onClick={() => setImageUrl("")}
+              className="text-xs font-medium text-red-600 hover:underline"
+            >
+              Retirer l&apos;image
+            </button>
+          )}
           {imageUrl && (
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -722,6 +816,30 @@ function PostCard({
           <button onClick={() => setSchedOpen((v) => !v)} className="btn-ghost">
             <CalendarDays size={14} /> Programmer
           </button>
+        )}
+
+        {post.status !== "published" && (
+          <label
+            className={`btn-ghost cursor-pointer ${
+              pending ? "pointer-events-none opacity-50" : ""
+            }`}
+          >
+            <ImageIcon size={14} /> {post.image_url ? "Changer l'image" : "Ajouter une image"}
+            <input
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                if (f)
+                  run(async () => {
+                    const url = await uploadOwnImage(f);
+                    await updateMarketingPost(post.id, { image_url: url });
+                  });
+              }}
+            />
+          </label>
         )}
 
         {post.status !== "published" && (
