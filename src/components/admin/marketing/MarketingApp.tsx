@@ -464,8 +464,9 @@ function Studio({
           1. Ton visuel
         </h2>
         <p className="mt-1 text-xs text-plum-700/60">
-          Téléverse ton image : l&apos;IA l&apos;analyse pour écrire le thème, la
-          légende et les hashtags.
+          Pars d&apos;un visuel : téléverse ton image <strong>ou</strong> génère-la
+          par IA à partir d&apos;une description. L&apos;IA analyse ensuite le visuel
+          pour écrire le thème, la légende et les hashtags.
         </p>
         {!aiConfigured && (
           <div className="mt-3 rounded-xl bg-amber-50 p-3 text-xs text-amber-800">
@@ -526,6 +527,34 @@ function Studio({
               />
             </label>
           )}
+
+          {/* Option B : générer le visuel par IA à partir d'une description */}
+          <div className="rounded-2xl border border-plum/10 bg-ivory/60 p-3">
+            <Field label="Ou génère l'image par IA — décris le visuel souhaité">
+              <textarea
+                className="ss-input min-h-16"
+                value={imagePrompt}
+                onChange={(e) => setImagePrompt(e.target.value)}
+                placeholder="ex : bureau moderne lumineux, ordinateur et café, photo professionnelle (anglais conseillé)"
+              />
+            </Field>
+            <div className="mt-2 flex flex-wrap items-center gap-3">
+              <button
+                onClick={doImage}
+                disabled={!imageConfigured || !imagePrompt || busy !== null}
+                className="inline-flex items-center gap-2 rounded-full border border-plum/15 px-5 py-2.5 text-sm font-semibold text-plum-700 hover:border-pink hover:text-pink disabled:opacity-40"
+              >
+                {busy === "image" ? <Loader2 size={15} className="animate-spin" /> : <Wand2 size={15} />}
+                Générer le visuel par IA
+              </button>
+              {!imageConfigured && (
+                <span className="text-xs text-plum-700/60">
+                  Nécessite une clé image (Replicate / Gemini / Stability).
+                </span>
+              )}
+            </div>
+          </div>
+
           <Field label="Cible">
             <select className="ss-input" value={segment} onChange={(e) => setSegment(e.target.value as MarketingSegment)}>
               {SEGMENTS.map((s) => (
@@ -630,29 +659,6 @@ function Studio({
           <Field label="Appel à l'action">
             <input className="ss-input" value={cta} onChange={(e) => setCta(e.target.value)} />
           </Field>
-
-          <Field label="Prompt visuel (anglais)">
-            <textarea
-              className="ss-input min-h-16"
-              value={imagePrompt}
-              onChange={(e) => setImagePrompt(e.target.value)}
-            />
-          </Field>
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              onClick={doImage}
-              disabled={!imageConfigured || !imagePrompt || busy !== null}
-              className="inline-flex items-center gap-2 rounded-full border border-plum/15 px-5 py-2.5 text-sm font-semibold text-plum-700 hover:border-pink hover:text-pink disabled:opacity-40"
-            >
-              {busy === "image" ? <Loader2 size={15} className="animate-spin" /> : <Wand2 size={15} />}
-              Générer le visuel par IA
-            </button>
-            {!imageConfigured && (
-              <span className="text-xs text-plum-700/60">
-                (Option) — sinon utilise ton image téléversée à l&apos;étape 1.
-              </span>
-            )}
-          </div>
 
           <div className="flex flex-wrap gap-3 pt-2">
             <button
