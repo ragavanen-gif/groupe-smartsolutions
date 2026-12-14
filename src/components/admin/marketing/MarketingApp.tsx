@@ -884,6 +884,10 @@ function PostCard({
           >
             Enregistrer
           </button>
+          <p className="w-full text-xs text-plum-700/60">
+            Les posts Instagram programmés sont publiés automatiquement (passage
+            quotidien le matin). Les autres réseaux restent à publier à la main.
+          </p>
         </div>
       )}
     </article>
