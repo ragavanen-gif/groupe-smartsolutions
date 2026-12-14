@@ -117,3 +117,37 @@ h1, h2, h3, h4, h5 {
   to { opacity: 1; transform: translateY(0); }
 }
 .animate-fade-up { animation: fadeUp 0.7s ease both; }
+
+/* Champs & boutons de l'admin marketing */
+.ss-input {
+  width: 100%;
+  border-radius: 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--color-plum) 15%, transparent);
+  background: #fff;
+  padding: 0.6rem 0.85rem;
+  font-size: 0.875rem;
+  color: var(--color-plum-900);
+  outline: none;
+  transition: border-color 0.15s;
+}
+.ss-input:focus {
+  border-color: var(--color-pink);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-pink) 18%, transparent);
+}
+textarea.ss-input { resize: vertical; line-height: 1.5; }
+
+.btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border-radius: 9999px;
+  border: 1px solid color-mix(in srgb, var(--color-plum) 15%, transparent);
+  background: #fff;
+  padding: 0.45rem 0.9rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--color-plum-700);
+  transition: border-color 0.15s, color 0.15s;
+}
+.btn-ghost:hover { border-color: var(--color-pink); color: var(--color-pink-dark); }
+.btn-ghost:disabled { opacity: 0.4; }
