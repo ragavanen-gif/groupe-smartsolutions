@@ -101,9 +101,13 @@ export type GeneratePostInput = {
   thematic: string;
   tone: string;
   objective: string;
+  /** URL publique d'une image fournie par l'admin : l'IA l'analyse (vision). */
+  imageUrl?: string;
 };
 
 export type GeneratedContent = {
+  /** Thème/sujet proposé par l'IA (utile quand il est déduit de l'image). */
+  thematic?: string;
   accroches: string[];
   caption: string;
   cta: string;

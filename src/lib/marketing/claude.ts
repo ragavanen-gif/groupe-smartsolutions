@@ -8,7 +8,7 @@ import type {
   MarketingNetwork,
 } from "./types";
 
-const MODEL = process.env.MARKETING_AI_MODEL || "claude-sonnet-5";
+const MODEL = process.env.MARKETING_AI_MODEL || "claude-sonnet-5-5";
 
 function getClient() {
   const key = process.env.ANTHROPIC_API_KEY;
@@ -63,16 +63,28 @@ RÈGLES ABSOLUES :
 - Le contenu doit être en français.
 - Réponds UNIQUEMENT avec du JSON valide, sans texte autour, sans balise markdown.`;
 
-  const userPrompt = `Génère une publication pour le réseau ${input.network} sur le thème : "${input.thematic}".
+  const hasImage = Boolean(input.imageUrl);
+  const hasTheme = Boolean(input.thematic && input.thematic.trim());
+
+  const brief = hasImage
+    ? `Une IMAGE est fournie ci-dessous. Analyse-la attentivement (sujet, ambiance, couleurs, message visuel) et rédige une publication ${input.network} cohérente avec CE visuel.${
+        hasTheme
+          ? ` Oriente le contenu autour du thème : "${input.thematic}".`
+          : ` Déduis toi-même le thème/sujet le plus pertinent à partir de l'image et renseigne-le dans le champ "thematic".`
+      }`
+    : `Génère une publication pour le réseau ${input.network} sur le thème : "${input.thematic}".`;
+
+  const userPrompt = `${brief}
 
 Réponds UNIQUEMENT en JSON valide avec exactement cette structure :
 {
+  "thematic": "thème/sujet de la publication (déduit de l'image si non fourni)",
   "accroches": ["accroche 1", "accroche 2", "accroche 3"],
   "caption": "texte principal (max 180 caractères)",
   "cta": "appel à l'action (ex: 👉 Lien en bio)",
   "hashtags": ["hashtag1", "hashtag2", "hashtag3", "hashtag4", "hashtag5"],
-  "imagePrompt": "prompt EN ANGLAIS pour générer le visuel (descriptif, style photo pro, éclairage, ambiance, composition, sans texte ni logo)",
-  "imageDesc": "description du visuel suggéré en français",
+  "imagePrompt": "prompt EN ANGLAIS décrivant le visuel (descriptif, style photo pro, éclairage, ambiance, composition, sans texte ni logo)",
+  "imageDesc": "description du visuel en français",
   "networkVersions": {
     "instagram": { "caption": "version instagram max 180 car.", "hashtags": ["tag1"] },
     "facebook": { "caption": "version facebook max 180 car.", "hashtags": ["tag1"] },
@@ -81,11 +93,18 @@ Réponds UNIQUEMENT en JSON valide avec exactement cette structure :
   }
 }`;
 
+  const userContent: Anthropic.MessageParam["content"] = hasImage
+    ? [
+        { type: "image", source: { type: "url", url: input.imageUrl! } },
+        { type: "text", text: userPrompt },
+      ]
+    : userPrompt;
+
   const response = await client.messages.create({
     model: MODEL,
     max_tokens: 2048,
     system: systemPrompt,
-    messages: [{ role: "user", content: userPrompt }],
+    messages: [{ role: "user", content: userContent }],
   });
 
   const text = response.content[0]?.type === "text" ? response.content[0].text : "";

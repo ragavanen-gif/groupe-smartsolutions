@@ -387,19 +387,27 @@ function Studio({
   const [error, setError] = useState("");
 
   async function doGenerate() {
-    if (!thematic.trim()) {
-      setError("Indique un thème.");
+    if (!thematic.trim() && !imageUrl) {
+      setError("Téléverse une image ou indique un thème.");
       return;
     }
     setError("");
     setBusy("text");
     try {
-      const c = await generateContent({ segment, network, thematic, tone, objective });
+      const c = await generateContent({
+        segment,
+        network,
+        thematic,
+        tone,
+        objective,
+        imageUrl: imageUrl || undefined,
+      });
       setGen(c);
       setCaption(c.networkVersions[network]?.caption ?? c.caption);
       setHashtags((c.networkVersions[network]?.hashtags ?? c.hashtags).join(" "));
       setCta(c.cta);
       setImagePrompt(c.imagePrompt);
+      if (c.thematic && !thematic.trim()) setThematic(c.thematic);
     } catch (e) {
       setError(String(e instanceof Error ? e.message : e));
     } finally {
@@ -453,8 +461,12 @@ function Studio({
       {/* Paramètres */}
       <div className="rounded-3xl border border-plum/10 bg-white p-6 shadow-card">
         <h2 className="font-heading text-lg font-bold text-plum-900">
-          1. Paramètres
+          1. Ton visuel
         </h2>
+        <p className="mt-1 text-xs text-plum-700/60">
+          Téléverse ton image : l&apos;IA l&apos;analyse pour écrire le thème, la
+          légende et les hashtags.
+        </p>
         {!aiConfigured && (
           <div className="mt-3 rounded-xl bg-amber-50 p-3 text-xs text-amber-800">
             La clé IA (ANTHROPIC_API_KEY) n&apos;est pas configurée : la génération
@@ -463,6 +475,57 @@ function Studio({
           </div>
         )}
         <div className="mt-4 space-y-4">
+          {imageUrl ? (
+            <div className="space-y-2">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={imageUrl}
+                alt="Mon visuel"
+                className="aspect-square w-full max-w-xs rounded-2xl border border-plum/10 object-cover"
+              />
+              <button
+                onClick={() => setImageUrl("")}
+                className="text-xs font-medium text-red-600 hover:underline"
+              >
+                Retirer l&apos;image
+              </button>
+            </div>
+          ) : (
+            <label
+              className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-plum/20 bg-ivory px-6 py-8 text-center text-sm font-semibold text-plum-700 hover:border-pink hover:text-pink ${
+                busy !== null ? "pointer-events-none opacity-40" : ""
+              }`}
+            >
+              {busy === "image" ? (
+                <Loader2 size={20} className="animate-spin" />
+              ) : (
+                <ImageIcon size={20} />
+              )}
+              Téléverser mon image
+              <span className="text-xs font-normal text-plum-700/50">
+                JPG ou PNG — converti et optimisé automatiquement
+              </span>
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = "";
+                  if (!f) return;
+                  setError("");
+                  setBusy("image");
+                  try {
+                    setImageUrl(await uploadOwnImage(f));
+                  } catch (err) {
+                    setError(String(err instanceof Error ? err.message : err));
+                  } finally {
+                    setBusy(null);
+                  }
+                }}
+              />
+            </label>
+          )}
           <Field label="Cible">
             <select className="ss-input" value={segment} onChange={(e) => setSegment(e.target.value as MarketingSegment)}>
               {SEGMENTS.map((s) => (
@@ -481,11 +544,11 @@ function Studio({
               ))}
             </select>
           </Field>
-          <Field label="Thème / sujet">
+          <Field label="Thème / sujet (optionnel si image)">
             <input
               className="ss-input"
               value={thematic}
-              placeholder="Ex : lancer son activité sereinement en 2026"
+              placeholder="Laisse vide : l'IA déduit du visuel"
               onChange={(e) => setThematic(e.target.value)}
             />
           </Field>
@@ -521,7 +584,7 @@ function Studio({
             className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-plum-900 px-6 py-3 text-sm font-semibold text-white disabled:opacity-40"
           >
             {busy === "text" ? <Loader2 size={16} className="animate-spin" /> : <Wand2 size={16} />}
-            Générer avec l&apos;IA
+            {imageUrl ? "Générer les textes depuis l'image" : "Générer avec l'IA"}
           </button>
         </div>
       </div>
@@ -576,67 +639,20 @@ function Studio({
             />
           </Field>
           <div className="flex flex-wrap items-center gap-3">
-            <label
-              className={`inline-flex cursor-pointer items-center gap-2 rounded-full bg-plum-900 px-5 py-2.5 text-sm font-semibold text-white hover:-translate-y-0.5 ${
-                busy !== null ? "pointer-events-none opacity-40" : ""
-              }`}
-            >
-              {busy === "image" ? (
-                <Loader2 size={15} className="animate-spin" />
-              ) : (
-                <ImageIcon size={15} />
-              )}
-              Téléverser mon image
-              <input
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={async (e) => {
-                  const f = e.target.files?.[0];
-                  e.target.value = "";
-                  if (!f) return;
-                  setError("");
-                  setBusy("image");
-                  try {
-                    setImageUrl(await uploadOwnImage(f));
-                  } catch (err) {
-                    setError(String(err instanceof Error ? err.message : err));
-                  } finally {
-                    setBusy(null);
-                  }
-                }}
-              />
-            </label>
             <button
               onClick={doImage}
               disabled={!imageConfigured || !imagePrompt || busy !== null}
               className="inline-flex items-center gap-2 rounded-full border border-plum/15 px-5 py-2.5 text-sm font-semibold text-plum-700 hover:border-pink hover:text-pink disabled:opacity-40"
             >
               {busy === "image" ? <Loader2 size={15} className="animate-spin" /> : <Wand2 size={15} />}
-              Générer par IA
+              Générer le visuel par IA
             </button>
             {!imageConfigured && (
               <span className="text-xs text-plum-700/60">
-                Génération IA non configurée — téléverse ton image.
+                (Option) — sinon utilise ton image téléversée à l&apos;étape 1.
               </span>
             )}
           </div>
-          {imageUrl && (
-            <button
-              onClick={() => setImageUrl("")}
-              className="text-xs font-medium text-red-600 hover:underline"
-            >
-              Retirer l&apos;image
-            </button>
-          )}
-          {imageUrl && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={imageUrl}
-              alt="Visuel généré"
-              className="aspect-square w-full max-w-xs rounded-2xl border border-plum/10 object-cover"
-            />
-          )}
 
           <div className="flex flex-wrap gap-3 pt-2">
             <button
