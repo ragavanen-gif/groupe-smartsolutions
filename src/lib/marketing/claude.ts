@@ -102,13 +102,36 @@ Réponds UNIQUEMENT en JSON valide avec exactement cette structure :
 
   const response = await client.messages.create({
     model: MODEL,
-    max_tokens: 2048,
+    max_tokens: 4096,
     system: systemPrompt,
     messages: [{ role: "user", content: userContent }],
   });
 
-  const text = response.content[0]?.type === "text" ? response.content[0].text : "";
-  const jsonMatch = text.match(/\{[\s\S]*\}/);
-  if (!jsonMatch) throw new Error("L'IA n'a pas retourné de JSON valide.");
-  return JSON.parse(jsonMatch[0]) as GeneratedContent;
+  // Concatène TOUS les blocs texte (pas seulement le premier) : certains modèles
+  // peuvent renvoyer un bloc non-texte en tête.
+  const text = response.content
+    .filter((b): b is Anthropic.TextBlock => b.type === "text")
+    .map((b) => b.text)
+    .join("\n")
+    .trim();
+
+  // Retire d'éventuelles balises markdown ```json ... ```
+  const cleaned = text
+    .replace(/^\s*```(?:json)?\s*/i, "")
+    .replace(/\s*```\s*$/i, "")
+    .trim();
+
+  // Extrait l'objet JSON du premier "{" au dernier "}"
+  const start = cleaned.indexOf("{");
+  const end = cleaned.lastIndexOf("}");
+  if (start === -1 || end === -1 || end <= start) {
+    const reason = response.stop_reason === "max_tokens" ? " (réponse tronquée)" : "";
+    throw new Error(`L'IA n'a pas retourné de JSON valide${reason}.`);
+  }
+
+  try {
+    return JSON.parse(cleaned.slice(start, end + 1)) as GeneratedContent;
+  } catch {
+    throw new Error("L'IA a renvoyé un JSON mal formé. Réessaie la génération.");
+  }
 }
