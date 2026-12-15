@@ -14,7 +14,7 @@ import { Icon } from "@/components/site/Icon";
 import { VideoPlayer } from "@/components/site/VideoPlayer";
 import { EcosystemLists } from "@/components/site/EcosystemLists";
 import { Quiz } from "@/components/site/Quiz";
-import { expertises, parcours, cn } from "@/lib/utils";
+import { expertises, parcours } from "@/lib/utils";
 import { getHomeVideo, getEmbed } from "@/lib/settings";
 
 // Rendu dynamique : l'accueil lit toujours la vidéo définie en admin, à jour.
@@ -43,55 +43,37 @@ export default async function Home() {
     <main className="overflow-x-hidden bg-ivory">
       <Header />
 
-      {/* ---------------- HERO ---------------- */}
-      <section className="relative isolate flex min-h-[90vh] items-center bg-ivory">
+      {/* ---------------- HERO (texte à gauche, quiz à droite) ---------------- */}
+      <section
+        id="projet"
+        className="relative isolate flex min-h-[90vh] scroll-mt-24 items-center bg-ivory"
+      >
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
           <div className="absolute -right-24 -top-24 h-96 w-96 rounded-full bg-[radial-gradient(circle,rgba(233,30,99,0.14),transparent_70%)]" />
           <div className="absolute right-40 top-48 h-80 w-80 rounded-full bg-[radial-gradient(circle,rgba(41,171,226,0.10),transparent_70%)]" />
           <div className="absolute -left-20 bottom-0 h-72 w-72 rounded-full bg-[radial-gradient(circle,rgba(52,194,74,0.08),transparent_70%)]" />
         </div>
 
-        <div
-          className={cn(
-            "relative mx-auto w-full px-5 pt-32 pb-20 lg:px-8",
-            hasVideo
-              ? "grid max-w-7xl items-center gap-12 lg:grid-cols-[1.05fr_0.95fr]"
-              : "max-w-5xl text-center"
-          )}
-        >
-          <div className={cn("animate-fade-up", hasVideo && "text-center lg:text-left")}>
+        <div className="relative mx-auto grid w-full max-w-7xl items-center gap-12 px-5 pt-32 pb-20 lg:grid-cols-[1fr_1fr] lg:px-8">
+          {/* Colonne gauche : texte + boutons (+ vidéo si activée) */}
+          <div className="animate-fade-up text-center lg:text-left">
             <span className="inline-flex items-center gap-2 rounded-full border border-pink/25 bg-pink/10 px-4 py-1.5 text-xs font-semibold text-pink-dark">
               <span className="h-1.5 w-1.5 rounded-full bg-pink" />
               Accompagnement · Conseil · Solutions
             </span>
 
-            <h1
-              className={cn(
-                "mt-7 font-heading text-4xl font-extrabold leading-[1.07] text-plum-900 sm:text-6xl",
-                hasVideo ? "max-w-xl lg:text-5xl" : "mx-auto max-w-4xl"
-              )}
-            >
+            <h1 className="mx-auto mt-7 max-w-xl font-heading text-4xl font-extrabold leading-[1.07] text-plum-900 sm:text-5xl lg:mx-0">
               Vos ambitions méritent les bonnes{" "}
               <span className="text-gradient-pink">solutions</span>.
             </h1>
 
-            <p
-              className={cn(
-                "mt-7 text-lg leading-relaxed text-plum-700/85",
-                hasVideo ? "max-w-xl" : "mx-auto max-w-2xl"
-              )}
-            >
+            <p className="mx-auto mt-7 max-w-xl text-lg leading-relaxed text-plum-700/85 lg:mx-0">
               Entreprendre, développer votre activité, valoriser votre patrimoine
               ou concevoir les outils qui vous feront avancer : nous vous aidons à
               transformer vos projets en réalisations concrètes.
             </p>
 
-            <div
-              className={cn(
-                "mt-9 flex flex-col items-center gap-3 sm:flex-row",
-                hasVideo ? "lg:justify-start" : "justify-center"
-              )}
-            >
+            <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row lg:justify-start">
               <Link
                 href="/#parcours"
                 className="inline-flex items-center justify-center gap-2 rounded-full bg-pink px-7 py-3.5 text-sm font-semibold text-white shadow-[0_16px_40px_-14px_rgba(233,30,99,0.6)] transition-transform hover:-translate-y-0.5"
@@ -105,13 +87,18 @@ export default async function Home() {
                 Découvrir nos expertises
               </Link>
             </div>
+
+            {hasVideo && embed && (
+              <div className="mt-10">
+                <VideoPlayer src={embed.src} type={embed.type} title={video.title} />
+              </div>
+            )}
           </div>
 
-          {hasVideo && embed && (
-            <div className="animate-fade-up">
-              <VideoPlayer src={embed.src} type={embed.type} title={video.title} />
-            </div>
-          )}
+          {/* Colonne droite : quiz de qualification (première chose visible) */}
+          <div className="animate-fade-up">
+            <Quiz />
+          </div>
         </div>
       </section>
 
@@ -151,24 +138,6 @@ export default async function Home() {
                 </span>
               </Link>
             ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ---------------- QUIZ DE QUALIFICATION ---------------- */}
-      <section id="projet" className="scroll-mt-24 bg-sand py-24">
-        <div className="mx-auto max-w-2xl px-5 lg:px-8">
-          <div className="text-center">
-            <p className="eyebrow text-pink-dark">Parlez-nous de votre projet</p>
-            <h2 className="mt-3 font-heading text-3xl font-bold text-plum-900 sm:text-4xl">
-              Démarrons votre projet ensemble
-            </h2>
-            <p className="mt-4 text-plum-700/80">
-              Répondez à quelques questions : nous revenons vers vous avec une proposition adaptée.
-            </p>
-          </div>
-          <div className="mt-10">
-            <Quiz />
           </div>
         </div>
       </section>
