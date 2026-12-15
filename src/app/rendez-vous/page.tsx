@@ -24,7 +24,7 @@ export default function BookingPage() {
         </div>
 
         <div className="relative mx-auto grid w-full max-w-6xl items-start gap-12 px-5 lg:grid-cols-[1fr_1.1fr] lg:px-8">
-          <div className="animate-fade-up lg:pt-6">
+          <div className="animate-fade-up min-w-0 lg:pt-6">
             <span className="inline-flex items-center gap-2 rounded-full border border-pink/25 bg-pink/10 px-4 py-1.5 text-xs font-semibold text-pink-dark">
               <Phone size={13} /> Rendez-vous téléphonique
             </span>

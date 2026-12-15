@@ -107,7 +107,7 @@ export default async function Home() {
           </div>
 
           {/* Colonne droite : quiz de qualification (première chose visible) */}
-          <div className="animate-fade-up">
+          <div className="animate-fade-up min-w-0">
             <Quiz />
           </div>
         </div>
