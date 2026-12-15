@@ -2,16 +2,10 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { UserPlus, Loader2, Check, Copy, ShieldCheck } from "lucide-react";
+import { UserPlus, Loader2, Check, Copy } from "lucide-react";
 import { createStaff, type CreateStaffResult } from "@/lib/team/actions";
-import type { Profile, Role } from "@/lib/auth";
-
-const ROLE_LABELS: Record<Role, string> = {
-  super_admin: "Super admin",
-  admin: "Administrateur",
-  manager: "Chargé de projet",
-  client: "Client",
-};
+import { AccountRow } from "./AccountRow";
+import type { Profile } from "@/lib/auth";
 
 const inputCls =
   "w-full rounded-xl border border-plum/15 bg-ivory px-4 py-2.5 text-sm text-plum-900 outline-none focus:border-pink focus:ring-2 focus:ring-pink/25";
@@ -59,24 +53,13 @@ export function TeamManager({
       {/* Liste des comptes */}
       <div className="space-y-3">
         {staff.map((s) => (
-          <div
+          <AccountRow
             key={s.id}
-            className="flex items-center gap-3 rounded-2xl border border-plum/10 bg-white p-4 shadow-card"
-          >
-            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-pink/10 text-pink-dark">
-              <ShieldCheck size={18} />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="truncate font-medium text-plum-900">
-                {s.full_name || "—"}
-                {s.id === meId && <span className="ml-2 text-xs text-plum-400">(vous)</span>}
-              </p>
-              <p className="truncate text-sm text-plum-700/70">{s.email}</p>
-            </div>
-            <span className="rounded-full bg-plum/5 px-3 py-1 text-xs font-semibold text-plum-700">
-              {ROLE_LABELS[s.role]}
-            </span>
-          </div>
+            account={s}
+            kind="staff"
+            canManage={canManage}
+            isSelf={s.id === meId}
+          />
         ))}
       </div>
 

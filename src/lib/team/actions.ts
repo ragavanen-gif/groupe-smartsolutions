@@ -4,7 +4,14 @@ import { revalidatePath } from "next/cache";
 import { Resend } from "resend";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { requireAdmin, requireSuperAdmin, type Profile, type Role } from "@/lib/auth";
+import {
+  requireAdmin,
+  requireStaff,
+  requireSuperAdmin,
+  isAdminRole,
+  type Profile,
+  type Role,
+} from "@/lib/auth";
 import { site } from "@/lib/utils";
 
 function siteUrl() {
@@ -118,6 +125,335 @@ export async function updateStaffRole(userId: string, role: Role) {
   if (userId === me.id) throw new Error("Vous ne pouvez pas changer votre propre rôle.");
   const admin = createAdminClient();
   const { error } = await admin.from("profiles").update({ role }).eq("id", userId);
+  if (error) throw new Error(error.message);
+  revalidatePath("/admin/equipe");
+}
+
+/** Modifie les informations d'un compte (nom, email, rôle). Super admin uniquement. */
+export async function updateStaff(
+  userId: string,
+  input: { fullName?: string; email?: string; role?: Extract<Role, "admin" | "manager"> }
+): Promise<void> {
+  const me = await requireSuperAdmin();
+  const admin = createAdminClient();
+
+  const profileUpdate: Record<string, unknown> = {};
+
+  if (typeof input.fullName === "string") {
+    const fullName = input.fullName.trim();
+    if (!fullName) throw new Error("Le nom ne peut pas être vide.");
+    profileUpdate.full_name = fullName;
+  }
+
+  let newEmail: string | undefined;
+  if (typeof input.email === "string" && input.email.trim()) {
+    newEmail = input.email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) throw new Error("Email invalide.");
+    profileUpdate.email = newEmail;
+  }
+
+  if (input.role) {
+    if (userId === me.id) throw new Error("Vous ne pouvez pas changer votre propre rôle.");
+    if (input.role !== "admin" && input.role !== "manager") throw new Error("Rôle invalide.");
+    profileUpdate.role = input.role;
+  }
+
+  if (!Object.keys(profileUpdate).length) return;
+
+  // Met à jour l'email de connexion (auth) si changé.
+  if (newEmail) {
+    const { error } = await admin.auth.admin.updateUserById(userId, {
+      email: newEmail,
+      email_confirm: true,
+    });
+    if (error) throw new Error(error.message);
+  }
+
+  const { error } = await admin.from("profiles").update(profileUpdate).eq("id", userId);
+  if (error) throw new Error(error.message);
+
+  revalidatePath("/admin/equipe");
+}
+
+/** Supprime définitivement un compte. Super admin uniquement. */
+export async function deleteStaff(userId: string): Promise<void> {
+  const me = await requireSuperAdmin();
+  if (userId === me.id) throw new Error("Vous ne pouvez pas supprimer votre propre compte.");
+  const admin = createAdminClient();
+  // La suppression du compte auth supprime le profil (cascade) et délie
+  // automatiquement les projets/messages (on delete set null).
+  const { error } = await admin.auth.admin.deleteUser(userId);
+  if (error) throw new Error(error.message);
+  revalidatePath("/admin/equipe");
+}
+
+export type ResetResult = {
+  ok: boolean;
+  emailSent: boolean;
+  actionLink?: string;
+  message: string;
+};
+
+/**
+ * Envoie un email de réinitialisation de mot de passe au compte.
+ * - Compte staff : réservé aux admins (super_admin / admin).
+ * - Compte client : admins, ou le manager auquel le client est rattaché.
+ */
+export async function sendPasswordReset(userId: string): Promise<ResetResult> {
+  const me = await requireStaff();
+  const admin = createAdminClient();
+
+  const { data: prof } = await admin
+    .from("profiles")
+    .select("email, role")
+    .eq("id", userId)
+    .maybeSingle();
+  const email = prof?.email;
+  if (!email) throw new Error("Email introuvable pour ce compte.");
+
+  const isClient = prof?.role === "client";
+
+  // Contrôle d'accès.
+  if (isClient) {
+    if (!isAdminRole(me.role)) {
+      const { count } = await admin
+        .from("projects")
+        .select("id", { count: "exact", head: true })
+        .eq("client_id", userId)
+        .eq("assigned_manager_id", me.id);
+      if (!count) throw new Error("Ce client n'est pas rattaché à vos projets.");
+    }
+  } else if (!isAdminRole(me.role)) {
+    throw new Error("Accès refusé.");
+  }
+
+  const redirectTo = isClient
+    ? `${siteUrl()}/espace/callback?next=/espace/activer`
+    : `${siteUrl()}/admin/callback?next=/admin/reset`;
+
+  const { data, error } = await admin.auth.admin.generateLink({
+    type: "recovery",
+    email,
+    options: { redirectTo },
+  });
+  const actionLink = data?.properties?.action_link;
+  if (error || !actionLink) throw new Error(error?.message || "Impossible de générer le lien.");
+
+  let emailSent = false;
+  const apiKey = process.env.RESEND_API_KEY;
+  if (apiKey) {
+    try {
+      const from = process.env.CONTACT_FROM_EMAIL || `Smart Solutions <${site.email}>`;
+      const resend = new Resend(apiKey);
+      await resend.emails.send({
+        from,
+        to: email,
+        subject: "Réinitialisation de votre mot de passe — Groupe Smart Solutions",
+        html: `
+          <h2>Réinitialisation de mot de passe</h2>
+          <p>Une réinitialisation de votre mot de passe a été demandée. Cliquez pour définir un nouveau mot de passe :</p>
+          <p><a href="${actionLink}" style="display:inline-block;background:#e91e63;color:#fff;padding:12px 24px;border-radius:999px;text-decoration:none;font-weight:600;">Réinitialiser mon mot de passe</a></p>
+          <p style="color:#777;font-size:13px;">Ou copiez ce lien : ${actionLink}</p>
+          <p style="color:#777;font-size:13px;">Si vous n'êtes pas à l'origine de cette demande, ignorez cet email.</p>
+        `,
+      });
+      emailSent = true;
+    } catch (e) {
+      console.error("[sendPasswordReset] email error:", e);
+    }
+  }
+
+  return {
+    ok: true,
+    emailSent,
+    actionLink: emailSent ? undefined : actionLink,
+    message: emailSent
+      ? "Email de réinitialisation envoyé."
+      : "Lien de réinitialisation généré (email non configuré) — à transmettre.",
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Gestion des comptes CLIENTS (super_admin + admin)                   */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Liste des comptes clients. Staff uniquement.
+ * - super_admin / admin : tous les clients.
+ * - manager (chargé de projet) : uniquement les clients rattachés à ses projets.
+ */
+export async function listClients(): Promise<Profile[]> {
+  const me = await requireStaff();
+  const admin = createAdminClient();
+
+  if (isAdminRole(me.role)) {
+    const { data } = await admin
+      .from("profiles")
+      .select("*")
+      .eq("role", "client")
+      .order("created_at", { ascending: false });
+    return (data as Profile[]) ?? [];
+  }
+
+  // Manager : clients rattachés à ses projets assignés.
+  const { data: projs } = await admin
+    .from("projects")
+    .select("client_id")
+    .eq("assigned_manager_id", me.id)
+    .not("client_id", "is", null);
+  const ids = Array.from(
+    new Set((projs ?? []).map((p) => p.client_id as string).filter(Boolean))
+  );
+  if (!ids.length) return [];
+
+  const { data } = await admin
+    .from("profiles")
+    .select("*")
+    .in("id", ids)
+    .order("created_at", { ascending: false });
+  return (data as Profile[]) ?? [];
+}
+
+/**
+ * Garde : autorise une action sur un compte CLIENT.
+ * - super_admin / admin : tous les clients.
+ * - manager : seulement si le client est rattaché à l'un de ses projets.
+ * Renvoie une erreur si la cible n'est pas un client ou n'est pas accessible.
+ */
+async function requireClientAccess(
+  userId: string
+): Promise<{ me: Profile; admin: ReturnType<typeof createAdminClient> }> {
+  const me = await requireStaff();
+  const admin = createAdminClient();
+
+  const { data: target } = await admin
+    .from("profiles")
+    .select("role")
+    .eq("id", userId)
+    .maybeSingle();
+  if (!target) throw new Error("Compte introuvable.");
+  if (target.role !== "client") throw new Error("Action non autorisée sur ce compte.");
+
+  if (!isAdminRole(me.role)) {
+    const { count } = await admin
+      .from("projects")
+      .select("id", { count: "exact", head: true })
+      .eq("client_id", userId)
+      .eq("assigned_manager_id", me.id);
+    if (!count) throw new Error("Ce client n'est pas rattaché à vos projets.");
+  }
+
+  return { me, admin };
+}
+
+/** Crée un compte client et envoie l'email d'activation. Admin uniquement. */
+export async function createClientAccount(input: {
+  email: string;
+  fullName: string;
+}): Promise<CreateStaffResult> {
+  await requireAdmin();
+  const email = input.email.trim().toLowerCase();
+  const fullName = input.fullName.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Email invalide.");
+  if (!fullName) throw new Error("Nom requis.");
+
+  const admin = createAdminClient();
+  const redirectTo = `${siteUrl()}/espace/callback?next=/espace/activer`;
+
+  const { data: linkData, error: linkErr } = await admin.auth.admin.generateLink({
+    type: "invite",
+    email,
+    options: { redirectTo, data: { full_name: fullName } },
+  });
+
+  let actionLink = linkData?.properties?.action_link;
+  let userId = linkData?.user?.id;
+  if (linkErr || !actionLink) {
+    const retry = await admin.auth.admin.generateLink({ type: "recovery", email, options: { redirectTo } });
+    if (retry.error) throw new Error(retry.error.message);
+    actionLink = retry.data?.properties?.action_link;
+    userId = retry.data?.user?.id;
+  }
+  if (!userId || !actionLink) throw new Error("Impossible de créer le compte.");
+
+  const { error: upErr } = await admin
+    .from("profiles")
+    .update({ role: "client", full_name: fullName, email })
+    .eq("id", userId);
+  if (upErr) throw new Error(upErr.message);
+
+  let emailSent = false;
+  const apiKey = process.env.RESEND_API_KEY;
+  if (apiKey) {
+    try {
+      const from = process.env.CONTACT_FROM_EMAIL || `Smart Solutions <${site.email}>`;
+      const resend = new Resend(apiKey);
+      await resend.emails.send({
+        from,
+        to: email,
+        subject: "Votre espace client — Groupe Smart Solutions",
+        html: `
+          <h2>Bienvenue${fullName ? `, ${fullName}` : ""} 👋</h2>
+          <p>Un espace client a été créé pour vous. Cliquez pour l'activer et définir votre mot de passe :</p>
+          <p><a href="${actionLink}" style="display:inline-block;background:#e91e63;color:#fff;padding:12px 24px;border-radius:999px;text-decoration:none;font-weight:600;">Activer mon espace</a></p>
+          <p style="color:#777;font-size:13px;">Ou copiez ce lien : ${actionLink}</p>
+        `,
+      });
+      emailSent = true;
+    } catch (e) {
+      console.error("[createClientAccount] email error:", e);
+    }
+  }
+
+  revalidatePath("/admin/equipe");
+  return {
+    ok: true,
+    emailSent,
+    actionLink: emailSent ? undefined : actionLink,
+    message: emailSent
+      ? "Invitation envoyée par email."
+      : "Compte créé (email non configuré) — transmettez le lien d'activation.",
+  };
+}
+
+/** Modifie les infos d'un compte client (nom, email). Staff (manager = ses clients). */
+export async function updateClient(
+  userId: string,
+  input: { fullName?: string; email?: string }
+): Promise<void> {
+  const { admin } = await requireClientAccess(userId);
+
+  const profileUpdate: Record<string, unknown> = {};
+  if (typeof input.fullName === "string") {
+    const fullName = input.fullName.trim();
+    if (!fullName) throw new Error("Le nom ne peut pas être vide.");
+    profileUpdate.full_name = fullName;
+  }
+  let newEmail: string | undefined;
+  if (typeof input.email === "string" && input.email.trim()) {
+    newEmail = input.email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) throw new Error("Email invalide.");
+    profileUpdate.email = newEmail;
+  }
+  if (!Object.keys(profileUpdate).length) return;
+
+  if (newEmail) {
+    const { error } = await admin.auth.admin.updateUserById(userId, {
+      email: newEmail,
+      email_confirm: true,
+    });
+    if (error) throw new Error(error.message);
+  }
+  const { error } = await admin.from("profiles").update(profileUpdate).eq("id", userId);
+  if (error) throw new Error(error.message);
+
+  revalidatePath("/admin/equipe");
+}
+
+/** Supprime définitivement un compte client. Staff (manager = ses clients). */
+export async function deleteClient(userId: string): Promise<void> {
+  const { admin } = await requireClientAccess(userId);
+  const { error } = await admin.auth.admin.deleteUser(userId);
   if (error) throw new Error(error.message);
   revalidatePath("/admin/equipe");
 }

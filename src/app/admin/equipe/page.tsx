@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
-import { ArrowLeft, Users } from "lucide-react";
+import { ArrowLeft, Users, UserCircle } from "lucide-react";
 import { Logo } from "@/components/site/Logo";
 import { LogoutButton } from "@/components/admin/LogoutButton";
 import { TeamManager } from "@/components/admin/team/TeamManager";
-import { getProfile, isAdminRole } from "@/lib/auth";
-import { listStaff } from "@/lib/team/actions";
+import { ClientManager } from "@/components/admin/team/ClientManager";
+import { getProfile, isAdminRole, isStaffRole } from "@/lib/auth";
+import { listStaff, listClients } from "@/lib/team/actions";
 
 export const metadata: Metadata = {
   title: "Équipe — Administration",
@@ -18,9 +19,11 @@ export const dynamic = "force-dynamic";
 export default async function TeamPage() {
   const profile = await getProfile();
   if (!profile) redirect("/admin/login");
-  if (!isAdminRole(profile.role)) redirect("/admin");
+  if (!isStaffRole(profile.role)) redirect("/admin");
 
-  const staff = await listStaff();
+  const isAdmin = isAdminRole(profile.role);
+  const staff = isAdmin ? await listStaff() : [];
+  const clients = await listClients();
 
   return (
     <main className="min-h-screen bg-ivory">
@@ -46,20 +49,52 @@ export default async function TeamPage() {
 
         <div className="mt-4 flex items-center gap-2 text-pink-dark">
           <Users size={18} />
-          <span className="eyebrow">Équipe</span>
+          <span className="eyebrow">Comptes & accès</span>
         </div>
-        <h1 className="mt-2 font-heading text-3xl font-bold text-plum-900">Comptes & accès</h1>
+        <h1 className="mt-2 font-heading text-3xl font-bold text-plum-900">
+          {isAdmin ? "Comptes & accès" : "Mes clients"}
+        </h1>
         <p className="mt-2 text-plum-700/80">
-          Gérez les administrateurs et les chargés de projet.
+          {isAdmin
+            ? "Gérez les comptes de l'équipe et des clients : création, modification, suppression et réinitialisation du mot de passe."
+            : "Gérez les clients rattachés à vos projets : modification et réinitialisation du mot de passe."}
         </p>
 
-        <div className="mt-8">
-          <TeamManager
-            staff={staff}
-            canManage={profile.role === "super_admin"}
-            meId={profile.id}
-          />
-        </div>
+        {/* Équipe interne (admins uniquement) */}
+        {isAdmin && (
+          <section className="mt-10">
+            <div className="flex items-center gap-2 text-plum-700">
+              <Users size={16} />
+              <h2 className="font-heading text-lg font-bold text-plum-900">Équipe interne</h2>
+            </div>
+            <p className="mt-1 text-sm text-plum-700/70">
+              Administrateurs et chargés de projet.
+            </p>
+            <div className="mt-5">
+              <TeamManager
+                staff={staff}
+                canManage={profile.role === "super_admin"}
+                meId={profile.id}
+              />
+            </div>
+          </section>
+        )}
+
+        {/* Clients */}
+        <section className="mt-12">
+          <div className="flex items-center gap-2 text-plum-700">
+            <UserCircle size={16} />
+            <h2 className="font-heading text-lg font-bold text-plum-900">Clients</h2>
+          </div>
+          <p className="mt-1 text-sm text-plum-700/70">
+            {isAdmin
+              ? "Tous les comptes clients."
+              : "Les clients rattachés à vos projets."}
+          </p>
+          <div className="mt-5">
+            <ClientManager clients={clients} canCreate={isAdmin} />
+          </div>
+        </section>
       </div>
     </main>
   );

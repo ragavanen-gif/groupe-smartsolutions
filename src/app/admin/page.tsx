@@ -18,7 +18,9 @@ export default async function AdminDashboard() {
   const profile = await getProfile();
   if (!profile) redirect("/admin/login");
   const email = profile.email || "admin";
-  const canSeeTeam = isAdminRole(profile.role);
+  const isAdmin = isAdminRole(profile.role);
+  // Tout le staff accède à la page comptes : admins = équipe + clients, managers = leurs clients.
+  const canSeeTeam = true;
 
   return (
     <main className="min-h-screen bg-ivory">
@@ -87,10 +89,12 @@ export default async function AdminDashboard() {
                 </span>
                 <span>
                   <span className="block font-heading text-base font-bold text-plum-900">
-                    Équipe
+                    {isAdmin ? "Comptes & accès" : "Mes clients"}
                   </span>
                   <span className="block text-sm text-plum-700/70">
-                    Comptes admin &amp; chargés de projet
+                    {isAdmin
+                      ? "Équipe, clients & mots de passe"
+                      : "Vos clients & mots de passe"}
                   </span>
                 </span>
                 <ArrowUpRight size={16} className="ml-auto text-plum-400 transition-colors group-hover:text-pink" />
