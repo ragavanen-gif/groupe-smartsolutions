@@ -13,6 +13,7 @@ import { Footer } from "@/components/site/Footer";
 import { Icon } from "@/components/site/Icon";
 import { VideoPlayer } from "@/components/site/VideoPlayer";
 import { EcosystemLists } from "@/components/site/EcosystemLists";
+import { Quiz } from "@/components/site/Quiz";
 import { expertises, parcours, cn } from "@/lib/utils";
 import { getHomeVideo, getEmbed } from "@/lib/settings";
 
@@ -150,6 +151,24 @@ export default async function Home() {
                 </span>
               </Link>
             ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ---------------- QUIZ DE QUALIFICATION ---------------- */}
+      <section id="projet" className="scroll-mt-24 bg-sand py-24">
+        <div className="mx-auto max-w-2xl px-5 lg:px-8">
+          <div className="text-center">
+            <p className="eyebrow text-pink-dark">Parlez-nous de votre projet</p>
+            <h2 className="mt-3 font-heading text-3xl font-bold text-plum-900 sm:text-4xl">
+              Démarrons votre projet ensemble
+            </h2>
+            <p className="mt-4 text-plum-700/80">
+              Répondez à quelques questions : nous revenons vers vous avec une proposition adaptée.
+            </p>
+          </div>
+          <div className="mt-10">
+            <Quiz />
           </div>
         </div>
       </section>

@@ -1,25 +1,24 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
-import { ArrowUpRight, ShieldCheck, Clock, KeyRound, Video, Boxes, MessageSquare, Share2 } from "lucide-react";
+import { ArrowUpRight, ShieldCheck, Clock, KeyRound, Video, Boxes, MessageSquare, Share2, Inbox, Users } from "lucide-react";
 import { Logo } from "@/components/site/Logo";
 import { LogoutButton } from "@/components/admin/LogoutButton";
 import { branches } from "@/lib/utils";
-import { createClient } from "@/lib/supabase/server";
+import { getProfile, isAdminRole } from "@/lib/auth";
 
 export const metadata: Metadata = {
   title: "Administration",
   robots: { index: false, follow: false },
 };
 
-export default async function AdminDashboard() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+export const dynamic = "force-dynamic";
 
-  if (!user) redirect("/admin/login");
-  const email = user.email || "admin";
+export default async function AdminDashboard() {
+  const profile = await getProfile();
+  if (!profile) redirect("/admin/login");
+  const email = profile.email || "admin";
+  const canSeeTeam = isAdminRole(profile.role);
 
   return (
     <main className="min-h-screen bg-ivory">
@@ -52,6 +51,53 @@ export default async function AdminDashboard() {
           Connecté en tant que <strong className="text-plum-900">{email}</strong>.
           Choisissez un outil pour accéder à son administration.
         </p>
+
+        {/* Pilotage des projets / demandes */}
+        <div className="mt-10">
+          <div className="flex items-center gap-2 text-pink-dark">
+            <Inbox size={18} />
+            <span className="eyebrow">Projets & clients</span>
+          </div>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <Link
+              href="/admin/projets"
+              className="group flex items-center gap-4 rounded-2xl border border-plum/10 bg-white p-5 transition-all hover:-translate-y-0.5 hover:shadow-card"
+            >
+              <span className="grid h-11 w-11 place-items-center rounded-xl bg-pink/10 text-pink-dark">
+                <Inbox size={20} />
+              </span>
+              <span>
+                <span className="block font-heading text-base font-bold text-plum-900">
+                  {profile.role === "manager" ? "Mes projets" : "Projets & demandes"}
+                </span>
+                <span className="block text-sm text-plum-700/70">
+                  Demandes du quiz, suivi &amp; assignation
+                </span>
+              </span>
+              <ArrowUpRight size={16} className="ml-auto text-plum-400 transition-colors group-hover:text-pink" />
+            </Link>
+
+            {canSeeTeam && (
+              <Link
+                href="/admin/equipe"
+                className="group flex items-center gap-4 rounded-2xl border border-plum/10 bg-white p-5 transition-all hover:-translate-y-0.5 hover:shadow-card"
+              >
+                <span className="grid h-11 w-11 place-items-center rounded-xl bg-pink/10 text-pink-dark">
+                  <Users size={20} />
+                </span>
+                <span>
+                  <span className="block font-heading text-base font-bold text-plum-900">
+                    Équipe
+                  </span>
+                  <span className="block text-sm text-plum-700/70">
+                    Comptes admin &amp; chargés de projet
+                  </span>
+                </span>
+                <ArrowUpRight size={16} className="ml-auto text-plum-400 transition-colors group-hover:text-pink" />
+              </Link>
+            )}
+          </div>
+        </div>
 
         <div className="mt-10 grid gap-6 md:grid-cols-2">
           {branches.map((b) => {
