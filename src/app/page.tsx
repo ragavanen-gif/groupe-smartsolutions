@@ -7,6 +7,7 @@ import {
   LifeBuoy,
   Building2,
   Check,
+  Phone,
 } from "lucide-react";
 import { Header } from "@/components/site/Header";
 import { Footer } from "@/components/site/Footer";
@@ -87,6 +88,16 @@ export default async function Home() {
                 Découvrir nos expertises
               </Link>
             </div>
+
+            <p className="mt-4 text-center text-sm text-plum-700/70 lg:text-left">
+              ou{" "}
+              <Link
+                href="/rendez-vous"
+                className="inline-flex items-center gap-1 font-semibold text-pink underline-offset-2 hover:underline"
+              >
+                <Phone size={14} /> prendre un rendez-vous téléphonique
+              </Link>
+            </p>
 
             {hasVideo && embed && (
               <div className="mt-10">
