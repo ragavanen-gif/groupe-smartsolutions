@@ -16,12 +16,21 @@ type Day = { dayKey: string; label: string; slots: Slot[] };
 const inputCls =
   "w-full rounded-xl border border-plum/15 bg-ivory px-4 py-3 text-sm text-plum-900 outline-none transition-colors placeholder:text-plum-400 focus:border-pink focus:ring-2 focus:ring-pink/25";
 
-export function BookingWidget() {
+export function BookingWidget({
+  initialContact,
+}: {
+  initialContact?: { name?: string; email?: string; phone?: string; topic?: string };
+}) {
   const [loading, setLoading] = useState(true);
   const [days, setDays] = useState<Day[]>([]);
   const [dayKey, setDayKey] = useState<string>("");
   const [slot, setSlot] = useState<Slot | null>(null);
-  const [form, setForm] = useState({ name: "", email: "", phone: "", topic: "" });
+  const [form, setForm] = useState({
+    name: initialContact?.name ?? "",
+    email: initialContact?.email ?? "",
+    phone: initialContact?.phone ?? "",
+    topic: initialContact?.topic ?? "",
+  });
   const [website, setWebsite] = useState(""); // honeypot
   const [status, setStatus] = useState<"idle" | "sending" | "done">("idle");
   const [error, setError] = useState("");

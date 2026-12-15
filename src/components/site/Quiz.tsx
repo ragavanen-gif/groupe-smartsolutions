@@ -9,6 +9,7 @@ import {
   FINAL_STEP,
   type QuizStep,
 } from "@/lib/quiz/flow";
+import { BookingWidget } from "@/components/site/BookingWidget";
 
 type AnswerEntry = { question: string; answer: string };
 
@@ -100,20 +101,34 @@ export function Quiz() {
     }
   }
 
-  // ─── Écran de confirmation ───────────────────────────────────────────────
+  // ─── Écran de confirmation + prise de RDV ────────────────────────────────
   if (status === "done") {
+    const topic =
+      answers["Décrivez votre projet en quelques mots"] ||
+      (projectType ? `Projet : ${projectType}` : "");
     return (
-      <div className="rounded-3xl border border-plum/10 bg-white p-8 text-center shadow-card sm:p-10">
-        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-pink/10 text-pink-dark">
-          <PartyPopper size={26} />
+      <div className="space-y-5">
+        <div className="rounded-3xl border border-plum/10 bg-white p-8 text-center shadow-card sm:p-10">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-pink/10 text-pink-dark">
+            <PartyPopper size={26} />
+          </div>
+          <h3 className="mt-5 font-heading text-2xl font-bold text-plum-900">
+            Merci, c'est bien reçu&nbsp;!
+          </h3>
+          <p className="mx-auto mt-3 max-w-md text-plum-700/80">
+            Votre demande nous est parvenue. Vous pouvez aussi réserver dès maintenant un
+            appel téléphonique avec un conseiller&nbsp;:
+          </p>
         </div>
-        <h3 className="mt-5 font-heading text-2xl font-bold text-plum-900">
-          Merci, c'est bien reçu&nbsp;!
-        </h3>
-        <p className="mx-auto mt-3 max-w-md text-plum-700/80">
-          Votre demande nous est parvenue. Nous revenons vers vous très vite pour échanger sur
-          votre projet.
-        </p>
+
+        <BookingWidget
+          initialContact={{
+            name: contact.name,
+            email: contact.email,
+            phone: contact.phone,
+            topic,
+          }}
+        />
       </div>
     );
   }
