@@ -24,6 +24,22 @@ function siteUrl() {
   );
 }
 
+/** Lien de confirmation géré par notre route /callback (flux token_hash). */
+function confirmLink(
+  props: { hashed_token?: string | null; verification_type?: string | null } | null | undefined,
+  callbackPath: string,
+  next: string
+): string | null {
+  const hash = props?.hashed_token;
+  if (!hash) return null;
+  const type = props?.verification_type || "recovery";
+  const u = new URL(`${siteUrl()}${callbackPath}`);
+  u.searchParams.set("token_hash", hash);
+  u.searchParams.set("type", type);
+  u.searchParams.set("next", next);
+  return u.toString();
+}
+
 // ── Lecture ────────────────────────────────────────────────────────────────
 
 /** Liste des projets visibles par l'utilisateur (RLS fait le filtrage). */
@@ -199,18 +215,19 @@ export async function inviteClient(projectId: string): Promise<InviteResult> {
   });
 
   // Si le compte existe déjà alors qu'on tentait une invitation, repli en recovery.
-  let actionLink = linkData?.properties?.action_link;
+  let props = linkData?.properties;
   let userId = linkData?.user?.id;
-  if (linkErr || !actionLink) {
+  if (linkErr || !props?.hashed_token) {
     const retry = await admin.auth.admin.generateLink({
       type: "recovery",
       email: project.client_email,
       options: { redirectTo },
     });
     if (retry.error) throw new Error(retry.error.message);
-    actionLink = retry.data?.properties?.action_link;
+    props = retry.data?.properties;
     userId = retry.data?.user?.id;
   }
+  const actionLink = confirmLink(props, "/espace/callback", "/espace/activer");
   if (!userId || !actionLink) throw new Error("Impossible de générer le lien d'activation.");
 
   // Rôle client + rattachement du projet.

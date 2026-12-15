@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Mail, Loader2 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import { requestPasswordReset } from "@/lib/team/actions";
 
 const inputCls =
   "w-full rounded-xl border border-plum/15 bg-ivory px-4 py-3 text-sm text-plum-900 outline-none transition-colors placeholder:text-plum-400 focus:border-pink focus:ring-2 focus:ring-pink/25";
@@ -19,16 +19,13 @@ export function ClientForgotForm() {
     setStatus("sending");
     setError("");
 
-    const supabase = createClient();
-    const redirectTo = `${window.location.origin}/espace/callback?next=/espace/activer`;
-    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });
-
-    if (error) {
-      setError(error.message);
+    try {
+      await requestPasswordReset({ email, scope: "client" });
+      setStatus("done");
+    } catch {
+      setError("Une erreur est survenue. Réessayez.");
       setStatus("idle");
-      return;
     }
-    setStatus("done");
   }
 
   if (status === "done") {

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Send, Loader2, MailCheck } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import { requestPasswordReset } from "@/lib/team/actions";
 
 export function ForgotForm() {
   const [status, setStatus] = useState<"idle" | "sending" | "sent">("idle");
@@ -17,17 +17,13 @@ export function ForgotForm() {
     setStatus("sending");
     setError("");
 
-    const supabase = createClient();
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/admin/callback?next=/admin/reset`,
-    });
-
-    if (error) {
-      setError(error.message);
+    try {
+      await requestPasswordReset({ email, scope: "admin" });
+      setStatus("sent");
+    } catch {
+      setError("Une erreur est survenue. Réessayez.");
       setStatus("idle");
-      return;
     }
-    setStatus("sent");
   }
 
   if (status === "sent") {

@@ -22,6 +22,73 @@ function siteUrl() {
   );
 }
 
+/**
+ * Construit un lien de confirmation que notre route /callback sait traiter
+ * (flux token_hash + verifyOtp), au lieu du lien brut de Supabase qui renvoie
+ * les jetons dans le fragment d'URL (illisible côté serveur).
+ */
+function confirmLink(
+  props: { hashed_token?: string | null; verification_type?: string | null } | null | undefined,
+  callbackPath: string,
+  next: string
+): string | null {
+  const hash = props?.hashed_token;
+  if (!hash) return null;
+  const type = props?.verification_type || "recovery";
+  const u = new URL(`${siteUrl()}${callbackPath}`);
+  u.searchParams.set("token_hash", hash);
+  u.searchParams.set("type", type);
+  u.searchParams.set("next", next);
+  return u.toString();
+}
+
+/**
+ * Demande publique de réinitialisation de mot de passe (formulaire "mot de
+ * passe oublié"). Envoie un lien fiable (token_hash) via Resend. Renvoie
+ * toujours { ok: true } pour ne pas révéler l'existence d'un compte.
+ */
+export async function requestPasswordReset(input: {
+  email: string;
+  scope: "admin" | "client";
+}): Promise<{ ok: true }> {
+  const email = input.email.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: true };
+
+  const callbackPath = input.scope === "client" ? "/espace/callback" : "/admin/callback";
+  const next = input.scope === "client" ? "/espace/activer" : "/admin/reset";
+
+  try {
+    const admin = createAdminClient();
+    const redirectTo = `${siteUrl()}${callbackPath}?next=${next}`;
+    const { data } = await admin.auth.admin.generateLink({
+      type: "recovery",
+      email,
+      options: { redirectTo },
+    });
+    const link = confirmLink(data?.properties, callbackPath, next);
+    const apiKey = process.env.RESEND_API_KEY;
+    if (link && apiKey) {
+      const from = process.env.CONTACT_FROM_EMAIL || `Smart Solutions <${site.email}>`;
+      const resend = new Resend(apiKey);
+      await resend.emails.send({
+        from,
+        to: email,
+        subject: "Réinitialisation de votre mot de passe — Groupe Smart Solutions",
+        html: `
+          <h2>Réinitialisation de mot de passe</h2>
+          <p>Vous avez demandé à réinitialiser votre mot de passe. Cliquez pour en définir un nouveau :</p>
+          <p><a href="${link}" style="display:inline-block;background:#e91e63;color:#fff;padding:12px 24px;border-radius:999px;text-decoration:none;font-weight:600;">Définir un nouveau mot de passe</a></p>
+          <p style="color:#777;font-size:13px;">Ou copiez ce lien : ${link}</p>
+          <p style="color:#777;font-size:13px;">Si vous n'êtes pas à l'origine de cette demande, ignorez cet email.</p>
+        `,
+      });
+    }
+  } catch (e) {
+    console.error("[requestPasswordReset] error:", e);
+  }
+  return { ok: true };
+}
+
 /** Liste des comptes staff (super_admin/admin/manager). Admin uniquement. */
 export async function listStaff(): Promise<Profile[]> {
   await requireAdmin();
@@ -65,15 +132,16 @@ export async function createStaff(input: {
     options: { redirectTo, data: { full_name: fullName } },
   });
 
-  let actionLink = linkData?.properties?.action_link;
+  let props = linkData?.properties;
   let userId = linkData?.user?.id;
-  if (linkErr || !actionLink) {
+  if (linkErr || !props?.hashed_token) {
     // Compte déjà existant → lien de récupération.
     const retry = await admin.auth.admin.generateLink({ type: "recovery", email, options: { redirectTo } });
     if (retry.error) throw new Error(retry.error.message);
-    actionLink = retry.data?.properties?.action_link;
+    props = retry.data?.properties;
     userId = retry.data?.user?.id;
   }
+  const actionLink = confirmLink(props, "/admin/callback", "/admin/reset");
   if (!userId || !actionLink) throw new Error("Impossible de créer le compte.");
 
   // Applique le rôle + infos.
@@ -236,7 +304,9 @@ export async function sendPasswordReset(userId: string): Promise<ResetResult> {
     email,
     options: { redirectTo },
   });
-  const actionLink = data?.properties?.action_link;
+  const callbackPath = isClient ? "/espace/callback" : "/admin/callback";
+  const next = isClient ? "/espace/activer" : "/admin/reset";
+  const actionLink = confirmLink(data?.properties, callbackPath, next);
   if (error || !actionLink) throw new Error(error?.message || "Impossible de générer le lien.");
 
   let emailSent = false;
@@ -366,14 +436,15 @@ export async function createClientAccount(input: {
     options: { redirectTo, data: { full_name: fullName } },
   });
 
-  let actionLink = linkData?.properties?.action_link;
+  let props = linkData?.properties;
   let userId = linkData?.user?.id;
-  if (linkErr || !actionLink) {
+  if (linkErr || !props?.hashed_token) {
     const retry = await admin.auth.admin.generateLink({ type: "recovery", email, options: { redirectTo } });
     if (retry.error) throw new Error(retry.error.message);
-    actionLink = retry.data?.properties?.action_link;
+    props = retry.data?.properties;
     userId = retry.data?.user?.id;
   }
+  const actionLink = confirmLink(props, "/espace/callback", "/espace/activer");
   if (!userId || !actionLink) throw new Error("Impossible de créer le compte.");
 
   const { error: upErr } = await admin
