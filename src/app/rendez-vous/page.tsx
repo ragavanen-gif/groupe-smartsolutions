@@ -51,7 +51,7 @@ export default function BookingPage() {
             </ul>
           </div>
 
-          <div className="animate-fade-up">
+          <div className="animate-fade-up min-w-0">
             <BookingWidget />
           </div>
         </div>
