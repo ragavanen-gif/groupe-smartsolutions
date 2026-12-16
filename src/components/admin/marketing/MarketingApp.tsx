@@ -1032,6 +1032,7 @@ function Calendar({ posts }: { posts: MarketingPost[] }) {
     const d = new Date();
     return new Date(d.getFullYear(), d.getMonth(), 1);
   });
+  const [preview, setPreview] = useState<MarketingPost | null>(null);
   const year = ref.getFullYear();
   const month = ref.getMonth();
   const firstDay = (new Date(year, month, 1).getDay() + 6) % 7; // lundi=0
@@ -1089,20 +1090,130 @@ function Calendar({ posts }: { posts: MarketingPost[] }) {
                 <span className="text-xs font-semibold text-plum-700">{day}</span>
                 <div className="mt-0.5 space-y-0.5">
                   {(byDay.get(day) ?? []).slice(0, 3).map((p) => (
-                    <div
+                    <button
                       key={p.id}
-                      title={p.caption ?? ""}
-                      className="truncate rounded px-1 py-0.5 text-[0.65rem] font-medium text-white"
+                      type="button"
+                      onClick={() => setPreview(p)}
+                      title="Cliquer pour prévisualiser"
+                      className="block w-full cursor-pointer truncate rounded px-1 py-0.5 text-left text-[0.65rem] font-medium text-white transition hover:opacity-80"
                       style={{ backgroundColor: NETWORK_COLORS[p.network] }}
                     >
                       {p.caption ?? NETWORK_LABELS[p.network]}
-                    </div>
+                    </button>
                   ))}
+                  {(byDay.get(day)?.length ?? 0) > 3 && (
+                    <span className="px-1 text-[0.6rem] font-semibold text-plum-400">
+                      +{(byDay.get(day)?.length ?? 0) - 3}
+                    </span>
+                  )}
                 </div>
               </>
             )}
           </div>
         ))}
+      </div>
+      {preview && <PreviewModal post={preview} onClose={() => setPreview(null)} />}
+    </div>
+  );
+}
+
+/* ───────────────────── Prévisualisation publication ───────────────────── */
+
+function PreviewModal({ post, onClose }: { post: MarketingPost; onClose: () => void }) {
+  const images: string[] =
+    post.media_type === "carousel"
+      ? post.image_urls ?? []
+      : [post.image_url ?? post.image_urls?.[0]].filter((v): v is string => !!v);
+  const when = post.scheduled_at ?? post.published_at;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-plum-900/50 p-4"
+      onClick={onClose}
+    >
+      <div
+        className="max-h-[88vh] w-full max-w-lg overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="mb-3 flex items-start justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className="rounded-full px-2.5 py-1 text-xs font-bold text-white"
+              style={{ backgroundColor: NETWORK_COLORS[post.network] }}
+            >
+              {NETWORK_LABELS[post.network]}
+            </span>
+            <span className="rounded-full bg-sand px-2.5 py-1 text-xs font-medium text-plum-700">
+              {MEDIA_TYPE_LABELS[post.media_type]}
+              {post.media_type === "carousel" && ` · ${images.length}`}
+            </span>
+            <span
+              className="rounded-full px-2.5 py-1 text-xs font-semibold"
+              style={{
+                backgroundColor: STATUS_COLORS[post.status].bg,
+                color: STATUS_COLORS[post.status].color,
+              }}
+            >
+              {STATUS_LABELS[post.status]}
+            </span>
+          </div>
+          <button onClick={onClose} className="btn-ghost shrink-0" aria-label="Fermer">
+            <XCircle size={18} />
+          </button>
+        </div>
+
+        {when && (
+          <p className="mb-3 flex items-center gap-1.5 text-sm text-plum-500">
+            <CalendarDays size={14} />
+            {new Date(when).toLocaleString("fr-FR", {
+              weekday: "long",
+              day: "numeric",
+              month: "long",
+              year: "numeric",
+              hour: "2-digit",
+              minute: "2-digit",
+            })}
+          </p>
+        )}
+
+        {images.length > 0 && (
+          <div
+            className={
+              images.length > 1
+                ? "mb-4 flex snap-x gap-2 overflow-x-auto pb-1"
+                : "mb-4"
+            }
+          >
+            {images.map((src, i) => (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                key={i}
+                src={src}
+                alt={`Visuel ${i + 1}`}
+                className={`${
+                  images.length > 1 ? "h-64 w-64 shrink-0 snap-start" : "w-full"
+                } rounded-2xl object-cover`}
+              />
+            ))}
+          </div>
+        )}
+
+        {post.title && (
+          <h3 className="mb-1 font-heading text-base font-bold text-plum-900">{post.title}</h3>
+        )}
+        {post.caption && (
+          <p className="whitespace-pre-wrap text-sm leading-relaxed text-plum-700">{post.caption}</p>
+        )}
+        {post.hashtags && post.hashtags.length > 0 && (
+          <p className="mt-2 text-sm font-medium text-pink">
+            {post.hashtags.map((h) => (h.startsWith("#") ? h : `#${h}`)).join(" ")}
+          </p>
+        )}
+        {post.cta && (
+          <p className="mt-3 rounded-xl bg-ivory px-3 py-2 text-sm font-semibold text-plum-800">
+            👉 {post.cta}
+          </p>
+        )}
       </div>
     </div>
   );
