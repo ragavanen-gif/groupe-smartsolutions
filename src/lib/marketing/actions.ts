@@ -8,13 +8,14 @@ import type {
   MarketingSocialAccount,
   MarketingSegment,
   MarketingNetwork,
+  MarketingMediaType,
   PostStatus,
   GeneratePostInput,
   GeneratedContent,
 } from "./types";
 import { generatePostWithClaude } from "./claude";
 import { generateSquareImage } from "./images";
-import { publishImageToInstagram, isInstagramConfigured } from "./instagram";
+import { publishPost, isInstagramConfigured } from "./instagram";
 
 async function requireAdmin() {
   const supabase = await createClient();
@@ -74,11 +75,13 @@ export async function getPostStats(): Promise<Record<PostStatus, number>> {
 export async function createMarketingPost(post: {
   segment: MarketingSegment;
   network: MarketingNetwork;
+  media_type?: MarketingMediaType;
   title?: string;
   caption: string;
   hashtags?: string[];
   cta?: string;
   image_url?: string;
+  image_urls?: string[];
   image_prompt?: string;
   scheduled_at?: string | null;
   campaign_id?: string | null;
@@ -105,6 +108,8 @@ export async function updateMarketingPost(
       | "hashtags"
       | "cta"
       | "image_url"
+      | "image_urls"
+      | "media_type"
       | "image_prompt"
       | "scheduled_at"
       | "status"
@@ -189,7 +194,7 @@ export async function approvePost(id: string): Promise<{ published: boolean }> {
 
   const { data: post, error: fetchErr } = await supabase
     .from("marketing_posts")
-    .select("network, image_url, caption, hashtags")
+    .select("network, media_type, image_url, image_urls, caption, hashtags")
     .eq("id", id)
     .single();
   if (fetchErr) throw fetchErr;
@@ -199,17 +204,26 @@ export async function approvePost(id: string): Promise<{ published: boolean }> {
   let publishLog: Record<string, unknown> = {};
   const p = post as {
     network: string;
+    media_type: MarketingMediaType | null;
     image_url: string | null;
+    image_urls: string[] | null;
     caption: string | null;
     hashtags: string[] | null;
   };
 
-  if (p.network === "instagram" && p.image_url && (await isInstagramConfigured())) {
+  const hasMedia =
+    Boolean(p.image_url) || Boolean(p.image_urls && p.image_urls.length);
+  if (p.network === "instagram" && hasMedia && (await isInstagramConfigured())) {
     try {
       const fullCaption = [p.caption, p.hashtags?.join(" ")]
         .filter(Boolean)
         .join("\n\n");
-      const networkPostId = await publishImageToInstagram(p.image_url, fullCaption);
+      const networkPostId = await publishPost({
+        media_type: p.media_type,
+        image_url: p.image_url,
+        image_urls: p.image_urls,
+        caption: fullCaption,
+      });
       status = "published";
       publishLog = { network_post_id: networkPostId, published_at: now };
     } catch (err) {

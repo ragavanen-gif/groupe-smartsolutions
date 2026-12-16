@@ -29,6 +29,7 @@ import {
   type MarketingSocialAccount,
   type MarketingSegment,
   type MarketingNetwork,
+  type MarketingMediaType,
   type PostStatus,
   type GeneratedContent,
   SEGMENT_LABELS,
@@ -36,6 +37,7 @@ import {
   NETWORK_COLORS,
   STATUS_LABELS,
   STATUS_COLORS,
+  MEDIA_TYPE_LABELS,
 } from "@/lib/marketing/types";
 import {
   createMarketingPost,
@@ -382,6 +384,8 @@ function Studio({
   const [cta, setCta] = useState("");
   const [imagePrompt, setImagePrompt] = useState("");
   const [imageUrl, setImageUrl] = useState("");
+  const [mediaType, setMediaType] = useState<MarketingMediaType>("feed");
+  const [imageUrls, setImageUrls] = useState<string[]>([]);
 
   const [busy, setBusy] = useState<null | "text" | "image" | "save">(null);
   const [error, setError] = useState("");
@@ -429,8 +433,16 @@ function Studio({
   }
 
   async function doSave(status: PostStatus) {
-    if (!caption.trim()) {
+    if (!caption.trim() && mediaType !== "story") {
       setError("La légende est vide.");
+      return;
+    }
+    if (mediaType === "carousel" && imageUrls.length < 2) {
+      setError("Un carrousel nécessite au moins 2 images.");
+      return;
+    }
+    if (mediaType !== "carousel" && !imageUrl) {
+      setError("Téléverse une image.");
       return;
     }
     setError("");
@@ -439,10 +451,12 @@ function Studio({
       await createMarketingPost({
         segment,
         network,
+        media_type: mediaType,
         caption,
         hashtags: hashtags.split(/\s+/).filter(Boolean),
         cta,
-        image_url: imageUrl || undefined,
+        image_url: mediaType === "carousel" ? imageUrls[0] : imageUrl || undefined,
+        image_urls: mediaType === "carousel" ? imageUrls : undefined,
         image_prompt: imagePrompt || undefined,
         campaign_id: campaignId || null,
         status,
@@ -476,6 +490,90 @@ function Studio({
           </div>
         )}
         <div className="mt-4 space-y-4">
+          <Field label="Format de publication">
+            <div className="flex gap-2">
+              {(["feed", "carousel", "story"] as MarketingMediaType[]).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => setMediaType(t)}
+                  className={`rounded-full border px-4 py-1.5 text-sm font-semibold transition-colors ${
+                    mediaType === t
+                      ? "border-pink bg-pink text-white"
+                      : "border-plum/15 bg-ivory text-plum-700 hover:border-pink/40"
+                  }`}
+                >
+                  {MEDIA_TYPE_LABELS[t]}
+                </button>
+              ))}
+            </div>
+          </Field>
+
+          {mediaType === "carousel" ? (
+            <div className="space-y-3">
+              <div className="grid grid-cols-3 gap-2">
+                {imageUrls.map((u, i) => (
+                  <div key={i} className="relative">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={u}
+                      alt={`Slide ${i + 1}`}
+                      className="aspect-square w-full rounded-xl border border-plum/10 object-cover"
+                    />
+                    <span className="absolute left-1 top-1 rounded-full bg-plum-900/80 px-1.5 text-xs font-bold text-white">
+                      {i + 1}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setImageUrls(imageUrls.filter((_, j) => j !== i))}
+                      className="absolute right-1 top-1 h-5 w-5 rounded-full bg-red-600 text-xs font-bold leading-none text-white"
+                      aria-label="Retirer"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+                {imageUrls.length < 10 && (
+                  <label
+                    className={`flex aspect-square cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-plum/20 bg-ivory text-center text-xs font-semibold text-plum-700 hover:border-pink hover:text-pink ${
+                      busy !== null ? "pointer-events-none opacity-40" : ""
+                    }`}
+                  >
+                    {busy === "image" ? (
+                      <Loader2 size={18} className="animate-spin" />
+                    ) : (
+                      <ImageIcon size={18} />
+                    )}
+                    Ajouter
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const f = e.target.files?.[0];
+                        e.target.value = "";
+                        if (!f) return;
+                        setError("");
+                        setBusy("image");
+                        try {
+                          const url = await uploadOwnImage(f);
+                          setImageUrls((prev) => [...prev, url]);
+                        } catch (err) {
+                          setError(String(err instanceof Error ? err.message : err));
+                        } finally {
+                          setBusy(null);
+                        }
+                      }}
+                    />
+                  </label>
+                )}
+              </div>
+              <p className="text-xs text-plum-700/60">
+                2 à 10 images, dans l&apos;ordre d&apos;affichage. Téléverse tes slides une par une.
+              </p>
+            </div>
+          ) : (
+          <>
           {imageUrl ? (
             <div className="space-y-2">
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -554,6 +652,9 @@ function Studio({
               )}
             </div>
           </div>
+
+          </>
+          )}
 
           <Field label="Cible">
             <select className="ss-input" value={segment} onChange={(e) => setSegment(e.target.value as MarketingSegment)}>
@@ -777,6 +878,14 @@ function PostCard({
         <span className="rounded-full bg-sand px-2.5 py-1 text-xs font-medium text-plum-700">
           {SEGMENT_LABELS[post.segment]}
         </span>
+        {post.media_type && post.media_type !== "feed" && (
+          <span className="rounded-full border border-pink/30 bg-pink/5 px-2.5 py-1 text-xs font-bold text-pink-dark">
+            {MEDIA_TYPE_LABELS[post.media_type]}
+            {post.media_type === "carousel" && post.image_urls
+              ? ` · ${post.image_urls.length}`
+              : ""}
+          </span>
+        )}
         <span
           className="rounded-full px-2.5 py-1 text-xs font-bold"
           style={{ backgroundColor: sc.bg, color: sc.color }}

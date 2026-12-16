@@ -1,5 +1,12 @@
 export type MarketingSegment = "particuliers" | "entrepreneurs" | "entreprises";
 export type MarketingNetwork = "instagram" | "facebook" | "linkedin" | "tiktok";
+export type MarketingMediaType = "feed" | "carousel" | "story";
+
+export const MEDIA_TYPE_LABELS: Record<MarketingMediaType, string> = {
+  feed: "Post",
+  carousel: "Carrousel",
+  story: "Story",
+};
 export type PostStatus =
   | "draft"
   | "pending_validation"
@@ -17,11 +24,13 @@ export type MarketingPost = {
   segment: MarketingSegment;
   network: MarketingNetwork;
   status: PostStatus;
+  media_type: MarketingMediaType;
   title: string | null;
   caption: string | null;
   hashtags: string[] | null;
   cta: string | null;
   image_url: string | null;
+  image_urls: string[] | null;
   image_prompt: string | null;
   scheduled_at: string | null;
   published_at: string | null;

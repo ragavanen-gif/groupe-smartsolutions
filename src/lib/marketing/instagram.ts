@@ -2,98 +2,178 @@
 
 import { createClient } from "@/lib/supabase/server";
 
+const GRAPH = "https://graph.facebook.com/v21.0";
+
 export async function isInstagramConfigured(): Promise<boolean> {
   return Boolean(
     process.env.INSTAGRAM_ACCESS_TOKEN && process.env.INSTAGRAM_BUSINESS_ACCOUNT_ID
   );
 }
 
+function creds(): { token: string; igId: string } {
+  const token = process.env.INSTAGRAM_ACCESS_TOKEN;
+  const igId = process.env.INSTAGRAM_BUSINESS_ACCOUNT_ID;
+  if (!token || !igId) throw new Error("Configuration Instagram manquante.");
+  return { token, igId };
+}
+
 /**
- * Publie une image + légende sur Instagram via la Graph API Meta.
- * Nécessite un compte Instagram Business relié à une page Facebook,
- * un token longue durée et le bucket Supabase public "marketing-images".
+ * Si l'image est une data:URL (générée côté admin), on l'envoie dans le bucket
+ * public Supabase "marketing-images" et on renvoie son URL publique. L'API Meta
+ * récupère l'image par URL : elle doit donc être accessible publiquement.
  */
-export async function publishImageToInstagram(
-  imageUrl: string,
-  caption: string
+async function toPublicUrl(imageUrl: string): Promise<string> {
+  if (!imageUrl.startsWith("data:")) return imageUrl;
+  const match = imageUrl.match(/^data:(image\/\w+);base64,(.+)$/);
+  if (!match) throw new Error("Format image invalide.");
+  const [, mimeType, base64Data] = match;
+  const ext = mimeType.split("/")[1] ?? "jpg";
+  const filename = `ig-publish/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const buffer = Buffer.from(base64Data, "base64");
+  const supabase = await createClient();
+  const { error } = await supabase.storage
+    .from("marketing-images")
+    .upload(filename, buffer, { contentType: mimeType, upsert: true });
+  if (error) throw new Error(`Upload image : ${error.message}`);
+  const { data } = supabase.storage.from("marketing-images").getPublicUrl(filename);
+  return data.publicUrl;
+}
+
+/** Crée un container média et renvoie son id. */
+async function createContainer(
+  igId: string,
+  token: string,
+  params: Record<string, string>
 ): Promise<string> {
-  const accessToken = process.env.INSTAGRAM_ACCESS_TOKEN;
-  const igAccountId = process.env.INSTAGRAM_BUSINESS_ACCOUNT_ID;
-  if (!accessToken || !igAccountId)
-    throw new Error("Configuration Instagram manquante.");
-
-  let publicUrl = imageUrl;
-
-  // Les images générées par IA sont en data:URL → upload sur Supabase Storage
-  if (imageUrl.startsWith("data:")) {
-    const match = imageUrl.match(/^data:(image\/\w+);base64,(.+)$/);
-    if (!match) throw new Error("Format image invalide.");
-    const [, mimeType, base64Data] = match;
-    const ext = mimeType.split("/")[1] ?? "jpg";
-    const filename = `ig-publish/${Date.now()}.${ext}`;
-    const buffer = Buffer.from(base64Data, "base64");
-    const supabase = await createClient();
-
-    const { error: uploadError } = await supabase.storage
-      .from("marketing-images")
-      .upload(filename, buffer, { contentType: mimeType, upsert: true });
-    if (uploadError) throw new Error(`Upload image : ${uploadError.message}`);
-
-    const { data: urlData } = supabase.storage
-      .from("marketing-images")
-      .getPublicUrl(filename);
-    publicUrl = urlData.publicUrl;
-  }
-
-  // Étape 1 : créer le container média
-  const containerRes = await fetch(
-    `https://graph.facebook.com/v21.0/${igAccountId}/media`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ image_url: publicUrl, caption, access_token: accessToken }),
-    }
-  );
-  const containerData = (await containerRes.json()) as {
-    id?: string;
-    error?: { message: string };
-  };
-  if (!containerRes.ok || !containerData.id)
+  const res = await fetch(`${GRAPH}/${igId}/media`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...params, access_token: token }),
+  });
+  const data = (await res.json()) as { id?: string; error?: { message: string } };
+  if (!res.ok || !data.id)
     throw new Error(
-      `Container Instagram : ${containerData.error?.message ?? JSON.stringify(containerData)}`
+      `Container Instagram : ${data.error?.message ?? JSON.stringify(data)}`
     );
+  return data.id;
+}
 
-  // Attendre FINISHED
+/** Attend que le container soit FINISHED (prêt à publier). */
+async function waitForContainer(containerId: string, token: string): Promise<void> {
   let status = "IN_PROGRESS";
   let attempts = 0;
-  while (status !== "FINISHED" && status !== "ERROR" && attempts < 15) {
+  while (status !== "FINISHED" && status !== "ERROR" && attempts < 20) {
     await new Promise((r) => setTimeout(r, 3000));
     const s = await fetch(
-      `https://graph.facebook.com/v21.0/${containerData.id}?fields=status_code&access_token=${accessToken}`
+      `${GRAPH}/${containerId}?fields=status_code&access_token=${token}`
     );
     const sd = (await s.json()) as { status_code?: string };
     status = sd.status_code ?? "IN_PROGRESS";
     attempts++;
   }
   if (status === "ERROR") throw new Error("Container Instagram en erreur.");
+  if (status !== "FINISHED") throw new Error("Container Instagram : délai dépassé.");
+}
 
-  // Étape 2 : publier
-  const publishRes = await fetch(
-    `https://graph.facebook.com/v21.0/${igAccountId}/media_publish`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ creation_id: containerData.id, access_token: accessToken }),
-    }
-  );
-  const publishData = (await publishRes.json()) as {
-    id?: string;
-    error?: { message: string };
-  };
-  if (!publishRes.ok || !publishData.id)
+/** Publie un container préparé et renvoie l'id du post. */
+async function publishContainer(
+  igId: string,
+  token: string,
+  creationId: string
+): Promise<string> {
+  const res = await fetch(`${GRAPH}/${igId}/media_publish`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ creation_id: creationId, access_token: token }),
+  });
+  const data = (await res.json()) as { id?: string; error?: { message: string } };
+  if (!res.ok || !data.id)
     throw new Error(
-      `Publication Instagram : ${publishData.error?.message ?? JSON.stringify(publishData)}`
+      `Publication Instagram : ${data.error?.message ?? JSON.stringify(data)}`
     );
+  return data.id;
+}
 
-  return publishData.id;
+/** Post simple (une image) dans le fil. */
+export async function publishImageToInstagram(
+  imageUrl: string,
+  caption: string
+): Promise<string> {
+  const { token, igId } = creds();
+  const publicUrl = await toPublicUrl(imageUrl);
+  const containerId = await createContainer(igId, token, {
+    image_url: publicUrl,
+    caption,
+  });
+  await waitForContainer(containerId, token);
+  return publishContainer(igId, token, containerId);
+}
+
+/** Carrousel (2 à 10 images) dans le fil. */
+export async function publishCarouselToInstagram(
+  imageUrls: string[],
+  caption: string
+): Promise<string> {
+  const { token, igId } = creds();
+  const urls = imageUrls.filter(Boolean);
+  if (urls.length < 2) throw new Error("Un carrousel nécessite au moins 2 images.");
+  if (urls.length > 10) throw new Error("Un carrousel accepte au maximum 10 images.");
+
+  // 1) Un container "enfant" par image.
+  const childIds: string[] = [];
+  for (const url of urls) {
+    const publicUrl = await toPublicUrl(url);
+    const childId = await createContainer(igId, token, {
+      image_url: publicUrl,
+      is_carousel_item: "true",
+    });
+    childIds.push(childId);
+  }
+  // Les enfants doivent être prêts avant d'assembler le carrousel.
+  for (const id of childIds) await waitForContainer(id, token);
+
+  // 2) Container "parent" de type CAROUSEL.
+  const parentId = await createContainer(igId, token, {
+    media_type: "CAROUSEL",
+    children: childIds.join(","),
+    caption,
+  });
+  await waitForContainer(parentId, token);
+  return publishContainer(igId, token, parentId);
+}
+
+/** Story (une image). Les stories ne prennent pas de légende via l'API. */
+export async function publishStoryToInstagram(imageUrl: string): Promise<string> {
+  const { token, igId } = creds();
+  const publicUrl = await toPublicUrl(imageUrl);
+  const containerId = await createContainer(igId, token, {
+    image_url: publicUrl,
+    media_type: "STORIES",
+  });
+  await waitForContainer(containerId, token);
+  return publishContainer(igId, token, containerId);
+}
+
+export type PublishablePost = {
+  media_type?: "feed" | "carousel" | "story" | null;
+  image_url?: string | null;
+  image_urls?: string[] | null;
+  caption: string;
+};
+
+/** Aiguilleur : publie selon le type de média du post. */
+export async function publishPost(post: PublishablePost): Promise<string> {
+  const type = post.media_type ?? "feed";
+  if (type === "carousel") {
+    const urls = (post.image_urls ?? []).filter(Boolean);
+    return publishCarouselToInstagram(urls, post.caption);
+  }
+  if (type === "story") {
+    const url = post.image_url ?? (post.image_urls ?? [])[0];
+    if (!url) throw new Error("Story : image manquante.");
+    return publishStoryToInstagram(url);
+  }
+  const url = post.image_url ?? (post.image_urls ?? [])[0];
+  if (!url) throw new Error("Post : image manquante.");
+  return publishImageToInstagram(url, post.caption);
 }

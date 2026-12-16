@@ -1,9 +1,7 @@
 import { NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/service";
-import {
-  publishImageToInstagram,
-  isInstagramConfigured,
-} from "@/lib/marketing/instagram";
+import { publishPost, isInstagramConfigured } from "@/lib/marketing/instagram";
+import type { MarketingMediaType } from "@/lib/marketing/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,7 +10,9 @@ export const maxDuration = 300;
 type DuePost = {
   id: string;
   network: string;
+  media_type: MarketingMediaType | null;
   image_url: string | null;
+  image_urls: string[] | null;
   caption: string | null;
   hashtags: string[] | null;
   scheduled_at: string | null;
@@ -39,7 +39,9 @@ export async function GET(request: Request) {
 
   const { data, error } = await supabase
     .from("marketing_posts")
-    .select("id, network, image_url, caption, hashtags, scheduled_at")
+    .select(
+      "id, network, media_type, image_url, image_urls, caption, hashtags, scheduled_at"
+    )
     .eq("status", "scheduled")
     .lte("scheduled_at", nowIso)
     .order("scheduled_at", { ascending: true })
@@ -62,7 +64,15 @@ export async function GET(request: Request) {
       continue;
     }
 
-    if (!configured || !p.image_url || !p.image_url.startsWith("http")) {
+    // Le cron ne dispose pas de session : les images doivent déjà être des
+    // URLs publiques (uploadées au moment de la création dans l'admin).
+    const type = p.media_type ?? "feed";
+    const httpUrls = (
+      type === "carousel" ? p.image_urls ?? [] : [p.image_url]
+    ).filter((u): u is string => typeof u === "string" && u.startsWith("http"));
+    const enoughMedia = type === "carousel" ? httpUrls.length >= 2 : httpUrls.length >= 1;
+
+    if (!configured || !enoughMedia) {
       await supabase
         .from("marketing_posts")
         .update({
@@ -70,7 +80,7 @@ export async function GET(request: Request) {
           publish_log: {
             error: !configured
               ? "Instagram non configuré"
-              : "Image manquante ou invalide",
+              : "Image(s) manquante(s) ou non publiques",
             failed_at: now,
             via: "cron",
           },
@@ -85,7 +95,12 @@ export async function GET(request: Request) {
       const caption = [p.caption, p.hashtags?.join(" ")]
         .filter(Boolean)
         .join("\n\n");
-      const networkPostId = await publishImageToInstagram(p.image_url, caption);
+      const networkPostId = await publishPost({
+        media_type: type,
+        image_url: p.image_url,
+        image_urls: p.image_urls,
+        caption,
+      });
       await supabase
         .from("marketing_posts")
         .update({
