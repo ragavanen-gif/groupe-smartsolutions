@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { Resend } from "resend";
 import { site } from "@/lib/utils";
+import { renderEmail, emailInfoBox, emailKeyValues } from "@/lib/email";
 
 export const runtime = "nodejs";
 
@@ -67,17 +68,25 @@ export async function POST(request: Request) {
 
   const resend = new Resend(apiKey);
 
-  const html = `
-    <h2>Nouvelle demande — Groupe Smart Solutions</h2>
-    <p><strong>Nom :</strong> ${escapeHtml(name)}</p>
-    <p><strong>Email :</strong> ${escapeHtml(email)}</p>
-    ${company ? `<p><strong>Société :</strong> ${escapeHtml(company)}</p>` : ""}
-    <p><strong>Type de projet :</strong> ${escapeHtml(type)}</p>
-    ${budget ? `<p><strong>Budget indicatif :</strong> ${escapeHtml(budget)}</p>` : ""}
-    ${availability ? `<p><strong>Disponibilité :</strong> ${escapeHtml(availability)}</p>` : ""}
-    <hr />
-    <p>${escapeHtml(message).replace(/\n/g, "<br />")}</p>
-  `;
+  const infoRows: Array<[string, string]> = [
+    ["Nom", escapeHtml(name)],
+    ["Email", escapeHtml(email)],
+  ];
+  if (company) infoRows.push(["Société", escapeHtml(company)]);
+  infoRows.push(["Type de projet", escapeHtml(type)]);
+  if (budget) infoRows.push(["Budget indicatif", escapeHtml(budget)]);
+  if (availability) infoRows.push(["Disponibilité", escapeHtml(availability)]);
+
+  const html = renderEmail({
+    title: "Nouvelle demande — formulaire de contact ✉️",
+    preheader: `${escapeHtml(name)} — ${escapeHtml(type)}`,
+    body: `
+      ${emailKeyValues(infoRows)}
+      <p style="margin:0 0 4px;color:#9a7f9a;">Message :</p>
+      ${emailInfoBox(escapeHtml(message).replace(/\n/g, "<br />"))}
+    `,
+    footnote: "Répondez directement à cet email pour recontacter la personne.",
+  });
 
   try {
     const { error } = await resend.emails.send({

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { Resend } from "resend";
 import { createAdminClient, isAdminClientConfigured } from "@/lib/supabase/admin";
 import { site } from "@/lib/utils";
+import { renderEmail, emailInfoBox } from "@/lib/email";
 import {
   SLOT_MINUTES,
   BOOKING_HORIZON_DAYS,
@@ -157,28 +158,36 @@ export async function POST(request: Request) {
         from,
         to,
         subject: `Nouvelle demande de RDV — ${escapeHtml(name!)} (${when})`,
-        html: `
-          <h2>Nouvelle demande de rendez-vous téléphonique</h2>
-          <p><strong>Créneau :</strong> ${when}</p>
-          <p><strong>Nom :</strong> ${escapeHtml(name!)}</p>
-          <p><strong>Email :</strong> ${escapeHtml(email!)}</p>
-          <p><strong>Téléphone :</strong> ${escapeHtml(phone!)}</p>
-          ${topic ? `<hr /><p>${escapeHtml(topic).replace(/\n/g, "<br />")}</p>` : ""}
-          <p style="color:#777;font-size:13px;">À attribuer depuis l'espace admin → Rendez-vous.</p>
-        `,
+        html: renderEmail({
+          title: "Nouvelle demande de rendez-vous téléphonique",
+          preheader: `${escapeHtml(name!)} — ${when}`,
+          body: `
+            ${emailInfoBox(
+              `<strong style="color:#2b0f2e;">📞 ${escapeHtml(when)}</strong><br />
+               <span style="color:#9a7f9a;">Nom :</span> <strong>${escapeHtml(name!)}</strong><br />
+               <span style="color:#9a7f9a;">Email :</span> ${escapeHtml(email!)}<br />
+               <span style="color:#9a7f9a;">Téléphone :</span> ${escapeHtml(phone!)}`
+            )}
+            ${topic ? `<p style="margin:0 0 4px;color:#9a7f9a;">Message :</p><p style="margin:0;">${escapeHtml(topic).replace(/\n/g, "<br />")}</p>` : ""}
+          `,
+          footnote: "À attribuer depuis l'espace admin → Rendez-vous.",
+        }),
       });
       // Accusé de réception au visiteur
       await resend.emails.send({
         from,
         to: email!,
         subject: "Votre demande de rendez-vous est bien reçue",
-        html: `
-          <h2>Merci, votre demande est enregistrée</h2>
-          <p>Bonjour ${escapeHtml(name!)},</p>
-          <p>Nous avons bien reçu votre demande de rendez-vous téléphonique pour le&nbsp;:</p>
-          <p style="font-size:16px;"><strong>${when}</strong></p>
-          <p>Nous vous confirmons ce créneau très rapidement par email.</p>
-        `,
+        html: renderEmail({
+          title: "Merci, votre demande est enregistrée 📨",
+          preheader: `Demande de rendez-vous reçue pour le ${when}`,
+          body: `
+            <p style="margin:0 0 4px;">Bonjour ${escapeHtml(name!)},</p>
+            <p style="margin:0 0 4px;">Nous avons bien reçu votre demande de rendez-vous téléphonique pour le&nbsp;:</p>
+            ${emailInfoBox(`<strong style="color:#2b0f2e;font-size:16px;">📞 ${escapeHtml(when)}</strong>`)}
+            <p style="margin:0;">Nous vous confirmons ce créneau très rapidement par email.</p>
+          `,
+        }),
       });
     } catch (e) {
       console.error("[api/rendez-vous] email error:", e);

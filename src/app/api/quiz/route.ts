@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { Resend } from "resend";
 import { createAdminClient, isAdminClientConfigured } from "@/lib/supabase/admin";
 import { site } from "@/lib/utils";
+import { renderEmail, emailInfoBox, emailKeyValues } from "@/lib/email";
 
 export const runtime = "nodejs";
 
@@ -97,28 +98,33 @@ export async function POST(request: Request) {
       const to = process.env.CONTACT_TO_EMAIL || site.email;
       const from = process.env.CONTACT_FROM_EMAIL || `Smart Solutions <${site.email}>`;
       const resend = new Resend(apiKey);
-      const rows = cleanAnswers
-        .map(
-          (a) =>
-            `<tr><td style="padding:4px 10px;color:#5f2b60;"><strong>${escapeHtml(
-              a.question
-            )}</strong></td><td style="padding:4px 10px;">${escapeHtml(a.answer)}</td></tr>`
-        )
-        .join("");
+      const contactRows: Array<[string, string]> = [
+        ["Nom", escapeHtml(name)],
+        ["Email", escapeHtml(email)],
+      ];
+      if (phone) contactRows.push(["Téléphone", escapeHtml(phone)]);
+      if (company) contactRows.push(["Société", escapeHtml(company)]);
+      contactRows.push(["Type de projet", escapeHtml(projectType || "—")]);
+
+      const answerRows: Array<[string, string]> = cleanAnswers.map((a) => [
+        escapeHtml(a.question),
+        escapeHtml(a.answer),
+      ]);
+
       await resend.emails.send({
         from,
         to,
         subject: `Nouvelle demande — ${escapeHtml(projectType || "projet")} (${escapeHtml(name)})`,
-        html: `
-          <h2>Nouvelle demande via le quiz</h2>
-          <p><strong>Nom :</strong> ${escapeHtml(name)}</p>
-          <p><strong>Email :</strong> ${escapeHtml(email)}</p>
-          ${phone ? `<p><strong>Téléphone :</strong> ${escapeHtml(phone)}</p>` : ""}
-          ${company ? `<p><strong>Société :</strong> ${escapeHtml(company)}</p>` : ""}
-          <p><strong>Type de projet :</strong> ${escapeHtml(projectType || "—")}</p>
-          ${message ? `<hr /><p>${escapeHtml(message).replace(/\n/g, "<br />")}</p>` : ""}
-          ${rows ? `<hr /><table style="border-collapse:collapse;">${rows}</table>` : ""}
-        `,
+        html: renderEmail({
+          title: "Nouvelle demande via le quiz 🎯",
+          preheader: `${escapeHtml(name)} — ${escapeHtml(projectType || "projet")}`,
+          body: `
+            ${emailKeyValues(contactRows)}
+            ${message ? `<p style="margin:0 0 4px;color:#9a7f9a;">Message :</p>${emailInfoBox(escapeHtml(message).replace(/\n/g, "<br />"))}` : ""}
+            ${answerRows.length ? `<p style="margin:0 0 4px;color:#9a7f9a;">Réponses au quiz :</p>${emailKeyValues(answerRows)}` : ""}
+          `,
+          footnote: "À qualifier depuis l'espace admin → Projets.",
+        }),
       });
     } catch (e) {
       // L'email ne doit pas bloquer l'enregistrement de la demande.

@@ -13,6 +13,7 @@ import {
   type Role,
 } from "@/lib/auth";
 import { site } from "@/lib/utils";
+import { renderEmail, emailButton } from "@/lib/email";
 
 function siteUrl() {
   return (
@@ -74,13 +75,16 @@ export async function requestPasswordReset(input: {
         from,
         to: email,
         subject: "Réinitialisation de votre mot de passe — Groupe Smart Solutions",
-        html: `
-          <h2>Réinitialisation de mot de passe</h2>
-          <p>Vous avez demandé à réinitialiser votre mot de passe. Cliquez pour en définir un nouveau :</p>
-          <p><a href="${link}" style="display:inline-block;background:#e91e63;color:#fff;padding:12px 24px;border-radius:999px;text-decoration:none;font-weight:600;">Définir un nouveau mot de passe</a></p>
-          <p style="color:#777;font-size:13px;">Ou copiez ce lien : ${link}</p>
-          <p style="color:#777;font-size:13px;">Si vous n'êtes pas à l'origine de cette demande, ignorez cet email.</p>
-        `,
+        html: renderEmail({
+          title: "Réinitialisation de mot de passe",
+          preheader: "Définissez un nouveau mot de passe pour votre compte.",
+          body: `
+            <p style="margin:0 0 8px;">Vous avez demandé à réinitialiser votre mot de passe. Cliquez sur le bouton ci-dessous pour en définir un nouveau :</p>
+            ${emailButton("Définir un nouveau mot de passe", link)}
+            <p style="margin:0;font-size:13px;color:#9a7f9a;">Ou copiez ce lien dans votre navigateur :<br /><span style="word-break:break-all;">${link}</span></p>
+          `,
+          footnote: "Ce lien est valable un temps limité. Si vous n'êtes pas à l'origine de cette demande, ignorez simplement cet email.",
+        }),
       });
     }
   } catch (e) {
@@ -162,13 +166,17 @@ export async function createStaff(input: {
         from,
         to: email,
         subject: "Votre accès — Administration Groupe Smart Solutions",
-        html: `
-          <h2>Bienvenue dans l'équipe 👋</h2>
-          <p>Un accès ${role === "admin" ? "administrateur" : "gestionnaire"} a été créé pour vous.</p>
-          <p>Cliquez pour activer votre compte et définir votre mot de passe :</p>
-          <p><a href="${actionLink}" style="display:inline-block;background:#e91e63;color:#fff;padding:12px 24px;border-radius:999px;text-decoration:none;font-weight:600;">Activer mon compte</a></p>
-          <p style="color:#777;font-size:13px;">Ou copiez ce lien : ${actionLink}</p>
-        `,
+        html: renderEmail({
+          title: "Bienvenue dans l'équipe 👋",
+          preheader: "Activez votre compte et définissez votre mot de passe.",
+          body: `
+            <p style="margin:0 0 8px;">Un accès <strong>${role === "admin" ? "administrateur" : "gestionnaire"}</strong> a été créé pour vous sur l'espace d'administration du Groupe Smart Solutions.</p>
+            <p style="margin:0 0 8px;">Cliquez ci-dessous pour activer votre compte et définir votre mot de passe :</p>
+            ${emailButton("Activer mon compte", actionLink)}
+            <p style="margin:0;font-size:13px;color:#9a7f9a;">Ou copiez ce lien dans votre navigateur :<br /><span style="word-break:break-all;">${actionLink}</span></p>
+          `,
+          footnote: "Si vous n'attendiez pas cet email, vous pouvez l'ignorer.",
+        }),
       });
       emailSent = true;
     } catch (e) {
@@ -319,13 +327,16 @@ export async function sendPasswordReset(userId: string): Promise<ResetResult> {
         from,
         to: email,
         subject: "Réinitialisation de votre mot de passe — Groupe Smart Solutions",
-        html: `
-          <h2>Réinitialisation de mot de passe</h2>
-          <p>Une réinitialisation de votre mot de passe a été demandée. Cliquez pour définir un nouveau mot de passe :</p>
-          <p><a href="${actionLink}" style="display:inline-block;background:#e91e63;color:#fff;padding:12px 24px;border-radius:999px;text-decoration:none;font-weight:600;">Réinitialiser mon mot de passe</a></p>
-          <p style="color:#777;font-size:13px;">Ou copiez ce lien : ${actionLink}</p>
-          <p style="color:#777;font-size:13px;">Si vous n'êtes pas à l'origine de cette demande, ignorez cet email.</p>
-        `,
+        html: renderEmail({
+          title: "Réinitialisation de mot de passe",
+          preheader: "Définissez un nouveau mot de passe pour votre compte.",
+          body: `
+            <p style="margin:0 0 8px;">Une réinitialisation de votre mot de passe a été demandée. Cliquez ci-dessous pour en définir un nouveau :</p>
+            ${emailButton("Réinitialiser mon mot de passe", actionLink)}
+            <p style="margin:0;font-size:13px;color:#9a7f9a;">Ou copiez ce lien dans votre navigateur :<br /><span style="word-break:break-all;">${actionLink}</span></p>
+          `,
+          footnote: "Ce lien est valable un temps limité. Si vous n'êtes pas à l'origine de cette demande, ignorez cet email.",
+        }),
       });
       emailSent = true;
     } catch (e) {

@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireStaff, requireAdmin, getProfile, type Profile } from "@/lib/auth";
 import { site } from "@/lib/utils";
+import { renderEmail, emailButton } from "@/lib/email";
 import type {
   Project,
   ProjectStatus,
@@ -251,12 +252,17 @@ export async function inviteClient(projectId: string): Promise<InviteResult> {
         from,
         to: project.client_email,
         subject: "Votre espace projet — Groupe Smart Solutions",
-        html: `
-          <h2>Bienvenue${project.client_name ? `, ${escapeHtml(project.client_name)}` : ""} 👋</h2>
-          <p>Votre espace de suivi de projet est prêt. Cliquez pour activer votre accès et définir votre mot de passe :</p>
-          <p><a href="${actionLink}" style="display:inline-block;background:#e91e63;color:#fff;padding:12px 24px;border-radius:999px;text-decoration:none;font-weight:600;">Activer mon espace</a></p>
-          <p style="color:#777;font-size:13px;">Ou copiez ce lien : ${actionLink}</p>
-        `,
+        html: renderEmail({
+          title: `Bienvenue${project.client_name ? `, ${escapeHtml(project.client_name)}` : ""} 👋`,
+          preheader: "Votre espace de suivi de projet est prêt.",
+          body: `
+            <p style="margin:0 0 8px;">Votre espace de suivi de projet est prêt. Vous pourrez y suivre l'avancement, consulter vos documents et échanger avec votre interlocuteur.</p>
+            <p style="margin:0 0 8px;">Cliquez ci-dessous pour activer votre accès et définir votre mot de passe :</p>
+            ${emailButton("Activer mon espace", actionLink)}
+            <p style="margin:0;font-size:13px;color:#9a7f9a;">Ou copiez ce lien dans votre navigateur :<br /><span style="word-break:break-all;">${actionLink}</span></p>
+          `,
+          footnote: "Si vous n'attendiez pas cet email, vous pouvez l'ignorer.",
+        }),
       });
       emailSent = true;
     } catch (e) {

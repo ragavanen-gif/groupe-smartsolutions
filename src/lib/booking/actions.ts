@@ -7,6 +7,15 @@ import { requireStaff, requireAdmin, isAdminRole, type Profile } from "@/lib/aut
 import { site } from "@/lib/utils";
 import { hhmmToMinutes } from "./config";
 import { formatFull } from "./slots";
+import { renderEmail, emailInfoBox } from "@/lib/email";
+
+function esc(s: string): string {
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
 
 export type AvailabilityRule = {
   id: string;
@@ -249,15 +258,20 @@ async function sendConfirmationEmail(appt: Appointment, staffName: string | null
       from,
       to: appt.email,
       subject: "Votre rendez-vous téléphonique est confirmé",
-      html: `
-        <h2>Rendez-vous confirmé ✅</h2>
-        <p>Bonjour ${appt.name},</p>
-        <p>Votre rendez-vous téléphonique est confirmé :</p>
-        <p style="font-size:16px;"><strong>${when}</strong></p>
-        ${staffName ? `<p>Votre interlocuteur : <strong>${staffName}</strong></p>` : ""}
-        <p>Nous vous appellerons au numéro indiqué${appt.phone ? ` (${appt.phone})` : ""}.</p>
-        <p style="color:#777;font-size:13px;">Si vous souhaitez modifier ce créneau, répondez simplement à cet email.</p>
-      `,
+      html: renderEmail({
+        title: "Rendez-vous confirmé ✅",
+        preheader: `Votre rendez-vous téléphonique : ${when}`,
+        body: `
+          <p style="margin:0 0 4px;">Bonjour ${esc(appt.name)},</p>
+          <p style="margin:0 0 4px;">Votre rendez-vous téléphonique est confirmé :</p>
+          ${emailInfoBox(
+            `<strong style="color:#2b0f2e;font-size:16px;">📞 ${esc(when)}</strong>` +
+              (staffName ? `<br /><span style="color:#9a7f9a;">Votre interlocuteur :</span> <strong>${esc(staffName)}</strong>` : "")
+          )}
+          <p style="margin:0;">Nous vous appellerons au numéro indiqué${appt.phone ? ` (${esc(appt.phone)})` : ""}.</p>
+        `,
+        footnote: "Si vous souhaitez modifier ce créneau, répondez simplement à cet email.",
+      }),
     });
   } catch (e) {
     console.error("[booking] confirmation email error:", e);
