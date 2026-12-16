@@ -17,14 +17,14 @@ export default function MentionsLegalesPage() {
 
       <h2>Éditeur du site</h2>
       <ul>
-        <li>Raison sociale : <strong>[RAISON SOCIALE]</strong></li>
-        <li>Forme juridique : [SAS / SARL / …]</li>
-        <li>Capital social : [MONTANT] €</li>
-        <li>Siège social : [ADRESSE COMPLÈTE]</li>
-        <li>RCS : [VILLE] [NUMÉRO]</li>
-        <li>SIRET : [NUMÉRO SIRET]</li>
-        <li>N° TVA intracommunautaire : [FR XX XXX XXX XXX]</li>
-        <li>Directeur de la publication : [NOM DU RESPONSABLE]</li>
+        <li>Raison sociale : <strong>{site.legal.company}</strong></li>
+        <li>Forme juridique : {site.legal.form}</li>
+        <li>Capital social : {site.legal.capital}</li>
+        <li>Siège social : {site.legal.siege}</li>
+        <li>RCS : {site.legal.rcs}</li>
+        <li>SIRET (siège) : {site.legal.siret}</li>
+        <li>N° TVA intracommunautaire : {site.legal.tva}</li>
+        <li>Directeur de la publication : {site.legal.director}</li>
         <li>Contact : <a href={`mailto:${site.email}`}>{site.email}</a></li>
       </ul>
 
@@ -32,8 +32,6 @@ export default function MentionsLegalesPage() {
       <p>
         Le site est hébergé par <strong>Vercel Inc.</strong>, 340 S Lemon Ave
         #4133, Walnut, CA 91789, États-Unis — <a href="https://vercel.com" target="_blank" rel="noopener noreferrer">vercel.com</a>.
-        <br />
-        <em>[À adapter si l'hébergeur diffère.]</em>
       </p>
 
       <h2>Propriété intellectuelle</h2>

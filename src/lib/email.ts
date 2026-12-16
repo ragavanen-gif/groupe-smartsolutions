@@ -4,6 +4,8 @@
  * pied de page. Utilisé par tous les emails transactionnels du site.
  */
 
+import { site } from "@/lib/utils";
+
 const PLUM_900 = "#2b0f2e";
 const PLUM_700 = "#4a1a4a";
 const PLUM_400 = "#9a7f9a";
@@ -131,8 +133,23 @@ export function renderEmail({ title, preheader, body, footnote }: EmailOptions):
               <div style="border-top:1px solid ${BORDER};padding-top:20px;font-family:Helvetica,Arial,sans-serif;font-size:12px;line-height:1.7;color:${PLUM_400};">
                 <strong style="color:${PLUM_700};">Groupe Smart Solutions</strong><br />
                 Conseil &amp; solutions digitales —
-                <a href="${siteUrl}" target="_blank" style="color:${PINK};text-decoration:none;">groupesmartsolutions.fr</a><br />
-                <span style="color:${PLUM_400};">© ${year} Groupe Smart Solutions. Tous droits réservés.</span>
+                <a href="${siteUrl}" target="_blank" style="color:${PINK};text-decoration:none;">groupesmartsolutions.fr</a>
+                &nbsp;·&nbsp;
+                <a href="tel:${site.phone.replace(/\s|\(|\)/g, "")}" style="color:${PLUM_400};text-decoration:none;">${site.phone}</a>
+                &nbsp;·&nbsp;
+                <a href="mailto:${site.email}" style="color:${PLUM_400};text-decoration:none;">${site.email}</a>
+                <br /><br />
+                <span style="color:${PLUM_400};font-size:11px;line-height:1.7;">
+                  ${site.legal.company} — ${site.legal.form} au capital de ${site.legal.capital}.<br />
+                  Siège social : ${site.legal.siege}.<br />
+                  RCS ${site.legal.rcs} · SIRET ${site.legal.siret} · TVA ${site.legal.tva}.<br />
+                  Directeur de la publication : ${site.legal.director}.
+                </span>
+                <br /><br />
+                <a href="${siteUrl}/mentions-legales" target="_blank" style="color:${PINK};text-decoration:none;">Mentions légales</a>
+                &nbsp;·&nbsp;
+                <a href="${siteUrl}/confidentialite" target="_blank" style="color:${PINK};text-decoration:none;">Confidentialité</a><br />
+                <span style="color:${PLUM_400};">© ${year} ${site.legal.company}. Tous droits réservés. Email automatique.</span>
               </div>
             </td>
           </tr>

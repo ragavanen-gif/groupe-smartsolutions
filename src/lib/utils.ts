@@ -11,7 +11,18 @@ export const site = {
   email: "contact@groupesmartsolutions.fr",
   domain: "groupesmartsolutions.fr",
   phone: "+33 (0)1 84 80 00 00",
-  address: "France",
+  address: "25 rue de Ponthieu, 75008 Paris",
+  legal: {
+    company: "SMART SOLUTIONS",
+    form: "SAS, société par actions simplifiée",
+    capital: "2 000 €",
+    siege: "25 rue de Ponthieu, 75008 Paris",
+    rcs: "Paris 984 647 552",
+    siren: "984 647 552",
+    siret: "984 647 552 00038",
+    tva: "FR19984647552",
+    director: "Battma-chagila Narayanassamy",
+  },
 } as const;
 
 export type Branch = {
