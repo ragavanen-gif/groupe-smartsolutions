@@ -12,6 +12,7 @@ export const site = {
   domain: "groupesmartsolutions.fr",
   phone: "+33 (0)1 84 80 00 00",
   address: "25 rue de Ponthieu, 75008 Paris",
+  instagram: "https://www.instagram.com/groupesmartsolutions/",
   legal: {
     company: "SMART SOLUTIONS",
     form: "SAS, société par actions simplifiée",

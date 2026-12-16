@@ -138,6 +138,8 @@ export function renderEmail({ title, preheader, body, footnote }: EmailOptions):
                 <a href="tel:${site.phone.replace(/\s|\(|\)/g, "")}" style="color:${PLUM_400};text-decoration:none;">${site.phone}</a>
                 &nbsp;·&nbsp;
                 <a href="mailto:${site.email}" style="color:${PLUM_400};text-decoration:none;">${site.email}</a>
+                &nbsp;·&nbsp;
+                <a href="${site.instagram}" target="_blank" style="color:${PINK};text-decoration:none;">Instagram</a>
                 <br /><br />
                 <span style="color:${PLUM_400};font-size:11px;line-height:1.7;">
                   ${site.legal.company} — ${site.legal.form} au capital de ${site.legal.capital}.<br />

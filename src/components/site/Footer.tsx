@@ -1,5 +1,25 @@
 import Link from "next/link";
 import { Mail, ArrowUpRight } from "lucide-react";
+
+function InstagramIcon({ size = 18 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
+      <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+      <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
+    </svg>
+  );
+}
 import { Logo } from "./Logo";
 import { branches, expertises, site } from "@/lib/utils";
 
@@ -22,6 +42,17 @@ export function Footer() {
             >
               <Mail size={16} /> {site.email}
             </a>
+            <div className="mt-6 flex items-center gap-3">
+              <a
+                href={site.instagram}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Instagram Groupe Smart Solutions"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-plum/15 text-plum-700 transition-colors hover:border-pink hover:text-pink"
+              >
+                <InstagramIcon size={18} />
+              </a>
+            </div>
           </div>
 
           <div>
