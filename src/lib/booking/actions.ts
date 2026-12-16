@@ -90,6 +90,44 @@ export async function addRule(input: {
   revalidatePath("/admin/disponibilites");
 }
 
+/**
+ * Définit la disponibilité générale en une fois : une même plage horaire
+ * appliquée aux jours cochés. Remplace toutes les règles récurrentes existantes.
+ */
+export async function setWeeklyAvailability(input: {
+  days: number[];
+  start: string;
+  end: string;
+}): Promise<void> {
+  const me = await requireStaff();
+  const start = hhmmToMinutes(input.start);
+  const end = hhmmToMinutes(input.end);
+  if (start === null || end === null) throw new Error("Horaire invalide.");
+  if (end <= start) throw new Error("L'heure de fin doit être après l'heure de début.");
+
+  const days = Array.from(new Set(input.days)).filter((d) => d >= 0 && d <= 6);
+
+  const admin = createAdminClient();
+  // Remplace l'ensemble des règles récurrentes du conseiller.
+  const { error: delErr } = await admin
+    .from("availability_rules")
+    .delete()
+    .eq("staff_id", me.id);
+  if (delErr) throw new Error(delErr.message);
+
+  if (days.length) {
+    const rows = days.map((weekday) => ({
+      staff_id: me.id,
+      weekday,
+      start_min: start,
+      end_min: end,
+    }));
+    const { error: insErr } = await admin.from("availability_rules").insert(rows);
+    if (insErr) throw new Error(insErr.message);
+  }
+  revalidatePath("/admin/disponibilites");
+}
+
 export async function deleteRule(id: string): Promise<void> {
   const me = await requireStaff();
   const admin = createAdminClient();
