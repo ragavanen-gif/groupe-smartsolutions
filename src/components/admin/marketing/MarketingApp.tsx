@@ -12,6 +12,7 @@ import {
   Loader2,
   Wand2,
   ImageIcon,
+  Film,
   Save,
   Trash2,
   Copy,
@@ -111,6 +112,32 @@ async function uploadOwnImage(file: File): Promise<string> {
     .from("marketing-images")
     .upload(path, blob, { contentType: "image/jpeg", upsert: true });
   if (error) throw new Error(`Upload impossible : ${error.message}`);
+  const { data } = supabase.storage.from("marketing-images").getPublicUrl(path);
+  return data.publicUrl;
+}
+
+/**
+ * Téléverse une vidéo (Reel) choisie par l'admin, sans ré-encodage : le fichier
+ * MP4 est envoyé tel quel dans le bucket public `marketing-images`. L'API Meta
+ * récupère la vidéo par URL (doit donc rester publique). Renvoie l'URL publique.
+ */
+async function uploadOwnVideo(file: File): Promise<string> {
+  if (!file.type.startsWith("video/")) {
+    throw new Error("Fichier vidéo attendu (MP4 vertical).");
+  }
+  const MAX_BYTES = 90 * 1024 * 1024; // 90 Mo
+  if (file.size > MAX_BYTES) {
+    throw new Error("Vidéo trop lourde (max 90 Mo).");
+  }
+  const ext =
+    (file.name.split(".").pop() || "mp4").toLowerCase().replace(/[^a-z0-9]/g, "") ||
+    "mp4";
+  const supabase = createSupabaseBrowser();
+  const path = `reels/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const { error } = await supabase.storage
+    .from("marketing-images")
+    .upload(path, file, { contentType: file.type || "video/mp4", upsert: true });
+  if (error) throw new Error(`Upload vidéo impossible : ${error.message}`);
   const { data } = supabase.storage.from("marketing-images").getPublicUrl(path);
   return data.publicUrl;
 }
@@ -391,8 +418,15 @@ function Studio({
   const [error, setError] = useState("");
 
   async function doGenerate() {
-    if (!thematic.trim() && !imageUrl) {
-      setError("Téléverse une image ou indique un thème.");
+    // Pour un Reel, `imageUrl` est une vidéo : l'IA (vision) ne peut pas
+    // l'analyser → on génère les textes à partir du thème uniquement.
+    const visionUrl = mediaType === "reel" ? undefined : imageUrl || undefined;
+    if (!thematic.trim() && !visionUrl) {
+      setError(
+        mediaType === "reel"
+          ? "Indique un thème pour générer les textes du Reel."
+          : "Téléverse une image ou indique un thème."
+      );
       return;
     }
     setError("");
@@ -404,7 +438,7 @@ function Studio({
         thematic,
         tone,
         objective,
-        imageUrl: imageUrl || undefined,
+        imageUrl: visionUrl,
       });
       setGen(c);
       setCaption(c.networkVersions[network]?.caption ?? c.caption);
@@ -492,7 +526,7 @@ function Studio({
         <div className="mt-4 space-y-4">
           <Field label="Format de publication">
             <div className="flex gap-2">
-              {(["feed", "carousel", "story"] as MarketingMediaType[]).map((t) => (
+              {(["feed", "carousel", "story", "reel"] as MarketingMediaType[]).map((t) => (
                 <button
                   key={t}
                   type="button"
@@ -570,6 +604,64 @@ function Studio({
               </div>
               <p className="text-xs text-plum-700/60">
                 2 à 10 images, dans l&apos;ordre d&apos;affichage. Téléverse tes slides une par une.
+              </p>
+            </div>
+          ) : mediaType === "reel" ? (
+            <div className="space-y-3">
+              {imageUrl ? (
+                <div className="space-y-2">
+                  <video
+                    src={imageUrl}
+                    controls
+                    playsInline
+                    className="aspect-[9/16] w-full max-w-[220px] rounded-2xl border border-plum/10 bg-black object-cover"
+                  />
+                  <button
+                    onClick={() => setImageUrl("")}
+                    className="text-xs font-medium text-red-600 hover:underline"
+                  >
+                    Retirer la vidéo
+                  </button>
+                </div>
+              ) : (
+                <label
+                  className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-plum/20 bg-ivory px-6 py-8 text-center text-sm font-semibold text-plum-700 hover:border-pink hover:text-pink ${
+                    busy !== null ? "pointer-events-none opacity-40" : ""
+                  }`}
+                >
+                  {busy === "image" ? (
+                    <Loader2 size={20} className="animate-spin" />
+                  ) : (
+                    <Film size={20} />
+                  )}
+                  Téléverser ma vidéo (Reel)
+                  <span className="text-xs font-normal text-plum-700/50">
+                    MP4 vertical 9:16 — H.264/AAC, max 90 Mo
+                  </span>
+                  <input
+                    type="file"
+                    accept="video/mp4,video/quicktime"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = "";
+                      if (!f) return;
+                      setError("");
+                      setBusy("image");
+                      try {
+                        setImageUrl(await uploadOwnVideo(f));
+                      } catch (err) {
+                        setError(String(err instanceof Error ? err.message : err));
+                      } finally {
+                        setBusy(null);
+                      }
+                    }}
+                  />
+                </label>
+              )}
+              <p className="text-xs text-plum-700/60">
+                Pour un Reel, téléverse directement ta vidéo (voix + musique
+                incluses). La légende et les hashtags se remplissent à droite.
               </p>
             </div>
           ) : (
@@ -714,7 +806,9 @@ function Studio({
             className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-plum-900 px-6 py-3 text-sm font-semibold text-white disabled:opacity-40"
           >
             {busy === "text" ? <Loader2 size={16} className="animate-spin" /> : <Wand2 size={16} />}
-            {imageUrl ? "Générer les textes depuis l'image" : "Générer avec l'IA"}
+            {imageUrl && mediaType !== "reel"
+              ? "Générer les textes depuis l'image"
+              : "Générer avec l'IA"}
           </button>
         </div>
       </div>
@@ -900,14 +994,21 @@ function PostCard({
       </div>
 
       <div className="mt-3 flex gap-4">
-        {post.image_url && (
+        {post.image_url && post.media_type === "reel" ? (
+          <video
+            src={post.image_url}
+            muted
+            playsInline
+            className="h-24 w-24 shrink-0 rounded-xl border border-plum/10 bg-black object-cover"
+          />
+        ) : post.image_url ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={post.image_url}
             alt=""
             className="h-24 w-24 shrink-0 rounded-xl border border-plum/10 object-cover"
           />
-        )}
+        ) : null}
         <div className="min-w-0 flex-1">
           <p className="whitespace-pre-wrap text-sm text-plum-800">{post.caption}</p>
           {post.hashtags && post.hashtags.length > 0 && (
@@ -1120,8 +1221,11 @@ function Calendar({ posts }: { posts: MarketingPost[] }) {
 /* ───────────────────── Prévisualisation publication ───────────────────── */
 
 function PreviewModal({ post, onClose }: { post: MarketingPost; onClose: () => void }) {
-  const images: string[] =
-    post.media_type === "carousel"
+  const isReel = post.media_type === "reel";
+  const videoUrl = isReel ? post.image_url ?? post.image_urls?.[0] ?? null : null;
+  const images: string[] = isReel
+    ? []
+    : post.media_type === "carousel"
       ? post.image_urls ?? []
       : [post.image_url ?? post.image_urls?.[0]].filter((v): v is string => !!v);
   const when = post.scheduled_at ?? post.published_at;
@@ -1174,6 +1278,17 @@ function PreviewModal({ post, onClose }: { post: MarketingPost; onClose: () => v
               minute: "2-digit",
             })}
           </p>
+        )}
+
+        {isReel && videoUrl && (
+          <div className="mb-4 flex justify-center">
+            <video
+              src={videoUrl}
+              controls
+              playsInline
+              className="max-h-[60vh] rounded-2xl bg-black"
+            />
+          </div>
         )}
 
         {images.length > 0 && (
@@ -1261,10 +1376,12 @@ function Validation({
             </span>
           </div>
           <div className="mt-3 flex gap-4">
-            {p.image_url && (
+            {p.image_url && p.media_type === "reel" ? (
+              <video src={p.image_url} muted playsInline className="h-24 w-24 shrink-0 rounded-xl bg-black object-cover" />
+            ) : p.image_url ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={p.image_url} alt="" className="h-24 w-24 shrink-0 rounded-xl object-cover" />
-            )}
+            ) : null}
             <div>
               <p className="whitespace-pre-wrap text-sm text-plum-800">{p.caption}</p>
               {p.hashtags && (

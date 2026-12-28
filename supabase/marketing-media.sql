@@ -3,7 +3,7 @@
 -- À exécuter une fois dans l'éditeur SQL Supabase (projet tfonebgxfgnsvpjpxfhi).
 -- ─────────────────────────────────────────────────────────────────────────────
 
--- 1) Type de média du post : feed (image unique), carousel, story.
+-- 1) Type de média du post : feed (image unique), carousel, story, reel (vidéo).
 alter table public.marketing_posts
   add column if not exists media_type text not null default 'feed';
 
@@ -11,7 +11,7 @@ alter table public.marketing_posts
   drop constraint if exists marketing_posts_media_type_check;
 alter table public.marketing_posts
   add constraint marketing_posts_media_type_check
-  check (media_type in ('feed', 'carousel', 'story'));
+  check (media_type in ('feed', 'carousel', 'story', 'reel'));
 
 -- 2) Images multiples (carrousel). image_url reste utilisé pour feed/story
 --    et comme vignette de prévisualisation.

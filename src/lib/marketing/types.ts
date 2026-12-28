@@ -1,11 +1,12 @@
 export type MarketingSegment = "particuliers" | "entrepreneurs" | "entreprises";
 export type MarketingNetwork = "instagram" | "facebook" | "linkedin" | "tiktok";
-export type MarketingMediaType = "feed" | "carousel" | "story";
+export type MarketingMediaType = "feed" | "carousel" | "story" | "reel";
 
 export const MEDIA_TYPE_LABELS: Record<MarketingMediaType, string> = {
   feed: "Post",
   carousel: "Carrousel",
   story: "Story",
+  reel: "Reel",
 };
 export type PostStatus =
   | "draft"

@@ -58,12 +58,20 @@ async function createContainer(
   return data.id;
 }
 
-/** Attend que le container soit FINISHED (prêt à publier). */
-async function waitForContainer(containerId: string, token: string): Promise<void> {
+/**
+ * Attend que le container soit FINISHED (prêt à publier). Les vidéos (Reels)
+ * demandent plus de temps d'encodage que les images : on autorise plus de
+ * tentatives et un intervalle plus long via les paramètres.
+ */
+async function waitForContainer(
+  containerId: string,
+  token: string,
+  { attempts: maxAttempts = 20, interval = 3000 }: { attempts?: number; interval?: number } = {}
+): Promise<void> {
   let status = "IN_PROGRESS";
   let attempts = 0;
-  while (status !== "FINISHED" && status !== "ERROR" && attempts < 20) {
-    await new Promise((r) => setTimeout(r, 3000));
+  while (status !== "FINISHED" && status !== "ERROR" && attempts < maxAttempts) {
+    await new Promise((r) => setTimeout(r, interval));
     const s = await fetch(
       `${GRAPH}/${containerId}?fields=status_code&access_token=${token}`
     );
@@ -154,8 +162,30 @@ export async function publishStoryToInstagram(imageUrl: string): Promise<string>
   return publishContainer(igId, token, containerId);
 }
 
+/**
+ * Reel (vidéo verticale). L'URL doit pointer vers un MP4 (H.264/AAC, 9:16)
+ * accessible publiquement. `share_to_feed` fait aussi apparaître le Reel dans
+ * le fil. L'encodage vidéo côté Meta prend plusieurs dizaines de secondes.
+ */
+export async function publishReelToInstagram(
+  videoUrl: string,
+  caption: string
+): Promise<string> {
+  const { token, igId } = creds();
+  const publicUrl = await toPublicUrl(videoUrl);
+  const containerId = await createContainer(igId, token, {
+    media_type: "REELS",
+    video_url: publicUrl,
+    caption,
+    share_to_feed: "true",
+  });
+  // Vidéo : encodage plus long → on patiente davantage (jusqu'à ~3 min).
+  await waitForContainer(containerId, token, { attempts: 45, interval: 4000 });
+  return publishContainer(igId, token, containerId);
+}
+
 export type PublishablePost = {
-  media_type?: "feed" | "carousel" | "story" | null;
+  media_type?: "feed" | "carousel" | "story" | "reel" | null;
   image_url?: string | null;
   image_urls?: string[] | null;
   caption: string;
@@ -167,6 +197,11 @@ export async function publishPost(post: PublishablePost): Promise<string> {
   if (type === "carousel") {
     const urls = (post.image_urls ?? []).filter(Boolean);
     return publishCarouselToInstagram(urls, post.caption);
+  }
+  if (type === "reel") {
+    const url = post.image_url ?? (post.image_urls ?? [])[0];
+    if (!url) throw new Error("Reel : vidéo manquante.");
+    return publishReelToInstagram(url, post.caption);
   }
   if (type === "story") {
     const url = post.image_url ?? (post.image_urls ?? [])[0];
